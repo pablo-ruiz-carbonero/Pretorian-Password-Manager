@@ -3,10 +3,12 @@
 Gestor de contraseñas de escritorio, **local y offline**. Windows 10/11 y Linux.
 La fuente de verdad del proyecto es [`PRETORIAN_SPEC.md`](./PRETORIAN_SPEC.md).
 
-> **Estado: Fase 0 (preparación).** Esta base solo contiene una aplicación mínima
-> Tauri 2 + React + TypeScript que invoca un comando Rust de prueba. **No hay
-> criptografía, bóveda ni gestión de credenciales todavía**; no uses esta versión
-> para guardar secretos reales.
+> **Estado: Fase 1 (prototipo criptográfico aislado).** La app es mínima (Tauri 2 +
+> React + TypeScript) y existe un módulo `src-tauri/src/crypto/` con KEK/DEK,
+> Argon2id y XChaCha20-Poly1305, **todavía no conectado** a la interfaz ni a una
+> bóveda en disco. No hay gestión de credenciales ni persistencia: no uses esta
+> versión para guardar secretos reales. Detalles y resultados en
+> [`docs/FASE-1.md`](./docs/FASE-1.md).
 
 ## Requisitos
 
@@ -36,11 +38,12 @@ src/                 Frontend React/TS (sin criptografía ni acceso a la base de
   services/          Único punto de contacto con comandos Tauri
 src-tauri/           Backend Rust
   src/commands/      Comandos expuestos al frontend
+  src/crypto/        Módulo criptográfico aislado (Fase 1; sin exponer al frontend)
   capabilities/      Permisos mínimos de la ventana
 docs/                Decisiones y resultados por fase
 ```
 
-Siguiendo la spec (§10), los módulos `crypto/`, `vault/`, `database/`, `security/`
+Siguiendo la spec (§10), los módulos `vault/`, `database/`, `security/`
 y las carpetas `features/*` se crearán cuando su fase los necesite.
 
 ## Reglas ya aplicadas en esta base

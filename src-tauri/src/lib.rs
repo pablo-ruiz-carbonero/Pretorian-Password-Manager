@@ -1,4 +1,5 @@
 mod commands;
+pub mod crypto;
 
 pub fn run() {
     tauri::Builder::default()
