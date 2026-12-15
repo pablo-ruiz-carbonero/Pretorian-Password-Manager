@@ -11,9 +11,9 @@ Crear, guardar, desbloquear, bloquear y cambiar la contraseña maestra de un arc
 - Persistencia con `rusqlite` y SQLite incluido (`bundled`), sin depender de una biblioteca SQLite instalada en el sistema.
 - Argon2id conserva `m=64 MiB, t=3, p=1` como valor **provisional**; todavía requiere medición en hardware Windows y Linux objetivo.
 
-## Formato y comportamiento
+## Formato y comportamiento de Fase 2
 
-- Archivo SQLite con extensión `.vault`, `application_id` `PRTV` y esquema `user_version=1`.
+- El formato inicial fue un archivo SQLite con extensión `.vault`, `application_id` `PRTV` y esquema `user_version=1`. La Fase 3 lo migra a v2 después de autenticar la bóveda.
 - Tabla `vault_metadata`: singleton, `vault_id` aleatorio de 16 bytes y envoltorio de DEK autenticado. No se escriben contraseñas ni DEK en claro.
 - La creación se prepara en un archivo temporal con permisos privados en Unix y se publica mediante un hard link que no sustituye un destino existente.
 - El desbloqueo valida el identificador, la versión, el esquema y la integridad SQLite antes de procesar el envoltorio; el ciphertext manipulado y la contraseña incorrecta comparten error de autenticación.
@@ -29,6 +29,6 @@ Resultado de validación local: `cargo test` — 43 pasaron, 0 fallaron y 1 medi
 ## Limitaciones y asuntos pendientes
 
 - Los comandos todavía no están conectados a una pantalla; eso corresponde a la Fase 4.
-- No hay registros de credenciales ni campos de fechas o etiquetas todavía; se añadirán cifrados en Fase 3.
+- En esta fase no había registros de credenciales; el esquema v2 y el CRUD cifrado están documentados en [FASE-3.md](./FASE-3.md).
 - El valor Argon2id por defecto y sus límites siguen pendientes de mediciones en hardware objetivo.
 - Las limitaciones de copias temporales en memoria, swap, hibernación y volcados siguen pendientes de revisión (SPEC §5.5 / Fase 5).

@@ -8,6 +8,11 @@
     "allow-vault-create",
     "allow-vault-unlock",
     "allow-vault-lock",
-    "allow-vault-change-password"
+    "allow-vault-change-password",
+    "allow-credential-create",
+    "allow-credential-get",
+    "allow-credential-list",
+    "allow-credential-update",
+    "allow-credential-delete"
   ]
 }

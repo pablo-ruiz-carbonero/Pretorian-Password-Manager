@@ -6,6 +6,11 @@ fn main() {
             "vault_unlock",
             "vault_lock",
             "vault_change_password",
+            "credential_create",
+            "credential_get",
+            "credential_list",
+            "credential_update",
+            "credential_delete",
         ]),
     ))
     .expect("fallo al configurar tauri-build");

@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use tauri::State;
 use zeroize::Zeroizing;
 
+use crate::credentials::{Credential, CredentialInput};
 use crate::vault::{Vault, VaultError};
 
 #[derive(Default)]
@@ -67,5 +68,63 @@ pub fn vault_change_password(
         .ok_or_else(|| VaultError::NotUnlocked.to_string())?;
     vault
         .change_password(current_password, new_password)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn credential_create(
+    state: State<'_, VaultState>,
+    input: CredentialInput,
+) -> Result<Credential, String> {
+    let active = lock_state(&state).map_err(|error| error.to_string())?;
+    let vault = active
+        .as_ref()
+        .ok_or_else(|| VaultError::NotUnlocked.to_string())?;
+    vault
+        .create_credential(input)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn credential_get(state: State<'_, VaultState>, id: String) -> Result<Credential, String> {
+    let active = lock_state(&state).map_err(|error| error.to_string())?;
+    let vault = active
+        .as_ref()
+        .ok_or_else(|| VaultError::NotUnlocked.to_string())?;
+    vault.get_credential(&id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn credential_list(state: State<'_, VaultState>) -> Result<Vec<Credential>, String> {
+    let active = lock_state(&state).map_err(|error| error.to_string())?;
+    let vault = active
+        .as_ref()
+        .ok_or_else(|| VaultError::NotUnlocked.to_string())?;
+    vault.list_credentials().map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn credential_update(
+    state: State<'_, VaultState>,
+    id: String,
+    input: CredentialInput,
+) -> Result<Credential, String> {
+    let active = lock_state(&state).map_err(|error| error.to_string())?;
+    let vault = active
+        .as_ref()
+        .ok_or_else(|| VaultError::NotUnlocked.to_string())?;
+    vault
+        .update_credential(&id, input)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn credential_delete(state: State<'_, VaultState>, id: String) -> Result<(), String> {
+    let active = lock_state(&state).map_err(|error| error.to_string())?;
+    let vault = active
+        .as_ref()
+        .ok_or_else(|| VaultError::NotUnlocked.to_string())?;
+    vault
+        .delete_credential(&id)
         .map_err(|error| error.to_string())
 }

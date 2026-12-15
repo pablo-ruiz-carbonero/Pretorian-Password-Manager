@@ -1,4 +1,5 @@
 mod commands;
+mod credentials;
 pub mod crypto;
 mod vault;
 
@@ -10,7 +11,12 @@ pub fn run() {
             commands::vault::vault_create,
             commands::vault::vault_unlock,
             commands::vault::vault_lock,
-            commands::vault::vault_change_password
+            commands::vault::vault_change_password,
+            commands::vault::credential_create,
+            commands::vault::credential_get,
+            commands::vault::credential_list,
+            commands::vault::credential_update,
+            commands::vault::credential_delete
         ])
         .run(tauri::generate_context!())
         .expect("error al ejecutar Pretorian");

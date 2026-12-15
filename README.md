@@ -3,10 +3,10 @@
 Gestor de contraseñas de escritorio, **local y offline**. Windows 10/11 y Linux.
 La fuente de verdad del proyecto es [`PRETORIAN_SPEC.md`](./PRETORIAN_SPEC.md).
 
-> **Estado: Fase 2 (ciclo de vida de bóveda, backend).** Se puede crear,
-> desbloquear, bloquear y cambiar la contraseña de un archivo SQLite
-> `pretorian.vault`. La interfaz todavía no está conectada y no hay gestión de
-> credenciales (Fase 3): no uses esta versión para guardar secretos reales.
+> **Estado: Fase 3 (CRUD cifrado, backend).** Se puede crear,
+> desbloquear y bloquear una bóveda SQLite, y gestionar credenciales cifradas.
+> La interfaz todavía no está conectada (Fase 4): no uses esta versión para
+> guardar secretos reales.
 > Los parámetros Argon2id siguen provisionales. Detalles en
 > [`docs/FASE-2.md`](./docs/FASE-2.md).
 
@@ -40,6 +40,7 @@ src-tauri/           Backend Rust
   src/commands/      Comandos explícitos expuestos al frontend
   src/crypto/        Argon2id, XChaCha20-Poly1305 y envoltorio KEK/DEK
   src/vault.rs       Ciclo de vida y persistencia SQLite (Fase 2)
+  src/credentials.rs Modelo y CRUD cifrado de credenciales (Fase 3)
   capabilities/      Permisos mínimos de la ventana
 docs/                Decisiones y resultados por fase
 ```
@@ -56,5 +57,6 @@ y las carpetas `features/*` se crearán cuando su fase los necesite.
 - **ESLint** prohíbe `localStorage`, `sessionStorage`, `Math.random` y `console.log`
   en el frontend.
 
-Consulta [`docs/FASE-0.md`](./docs/FASE-0.md), [`docs/FASE-1.md`](./docs/FASE-1.md)
-y [`docs/FASE-2.md`](./docs/FASE-2.md) para el estado y resultados reales de pruebas.
+Consulta [`docs/FASE-0.md`](./docs/FASE-0.md), [`docs/FASE-1.md`](./docs/FASE-1.md),
+[`docs/FASE-2.md`](./docs/FASE-2.md) y [`docs/FASE-3.md`](./docs/FASE-3.md)
+para el estado y resultados reales de pruebas.

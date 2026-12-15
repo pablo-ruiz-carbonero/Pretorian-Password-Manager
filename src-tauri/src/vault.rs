@@ -13,11 +13,14 @@ use std::os::unix::fs::OpenOptionsExt;
 use rusqlite::{Connection, OpenFlags, TransactionBehavior};
 use zeroize::Zeroizing;
 
+use crate::credentials::{self, Credential, CredentialError, CredentialInput};
 use crate::crypto::{self, random::random_array, CryptoError, KdfParams, SecretKey, WrappedDek};
 
 const APPLICATION_ID: i32 = 0x5052_5456;
-const SCHEMA_VERSION: i32 = 1;
+const PREVIOUS_SCHEMA_VERSION: i32 = 1;
+const SCHEMA_VERSION: i32 = 2;
 const PASSWORD_MIN_CHARS: usize = 12;
+const MAX_SQLITE_VALUE_BYTES: i32 = 2 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum VaultError {
@@ -140,6 +143,10 @@ fn parent_directory(path: &Path) -> Result<&Path, VaultError> {
 
 fn initialize_database(path: &Path, vault_id: &[u8; 16], wrapped: &[u8]) -> Result<(), VaultError> {
     let mut connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    connection.set_limit(
+        rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH,
+        MAX_SQLITE_VALUE_BYTES,
+    )?;
     connection.execute_batch(
         "PRAGMA journal_mode = DELETE;
          PRAGMA synchronous = FULL;
@@ -159,14 +166,39 @@ fn initialize_database(path: &Path, vault_id: &[u8; 16], wrapped: &[u8]) -> Resu
         "INSERT INTO vault_metadata (singleton, vault_id, wrapped_dek) VALUES (1, ?1, ?2)",
         (vault_id.as_slice(), wrapped),
     )?;
+    create_credentials_table(&transaction)?;
     transaction.pragma_update(None, "application_id", APPLICATION_ID)?;
     transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     transaction.commit()?;
     Ok(())
 }
 
+fn create_credentials_table(connection: &Connection) -> Result<(), VaultError> {
+    connection.execute_batch(
+        "CREATE TABLE credentials (
+             id TEXT PRIMARY KEY CHECK (length(id) = 32),
+             title BLOB NOT NULL,
+             service BLOB NOT NULL,
+             username BLOB NOT NULL,
+             password BLOB NOT NULL,
+             url BLOB NOT NULL,
+             notes BLOB NOT NULL,
+             category BLOB NOT NULL,
+             tags BLOB NOT NULL,
+             created_at BLOB NOT NULL,
+             updated_at BLOB NOT NULL,
+             favorite BLOB NOT NULL
+         ) STRICT;",
+    )?;
+    Ok(())
+}
+
 fn open_database(path: &Path) -> Result<Connection, VaultError> {
     let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    connection.set_limit(
+        rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH,
+        MAX_SQLITE_VALUE_BYTES,
+    )?;
     connection.pragma_update(None, "trusted_schema", "OFF")?;
     validate_database(&connection)?;
     Ok(connection)
@@ -174,6 +206,10 @@ fn open_database(path: &Path) -> Result<Connection, VaultError> {
 
 fn open_database_for_write(path: &Path) -> Result<Connection, VaultError> {
     let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    connection.set_limit(
+        rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH,
+        MAX_SQLITE_VALUE_BYTES,
+    )?;
     connection.execute_batch(
         "PRAGMA synchronous = FULL;
          PRAGMA secure_delete = ON;
@@ -183,7 +219,7 @@ fn open_database_for_write(path: &Path) -> Result<Connection, VaultError> {
     Ok(connection)
 }
 
-fn validate_database(connection: &Connection) -> Result<(), VaultError> {
+fn validate_database(connection: &Connection) -> Result<i32, VaultError> {
     let application_id: i32 =
         connection.query_row("PRAGMA application_id", [], |row| row.get(0))?;
     if application_id != APPLICATION_ID {
@@ -191,7 +227,7 @@ fn validate_database(connection: &Connection) -> Result<(), VaultError> {
     }
 
     let version: i32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    if version != SCHEMA_VERSION {
+    if version != PREVIOUS_SCHEMA_VERSION && version != SCHEMA_VERSION {
         return Err(VaultError::UnsupportedVersion);
     }
 
@@ -202,16 +238,35 @@ fn validate_database(connection: &Connection) -> Result<(), VaultError> {
         let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
         rows.collect::<Result<Vec<_>, _>>()?
     };
-    if objects.len() != 1 || objects[0] != "vault_metadata" {
+    let expected_objects = if version == PREVIOUS_SCHEMA_VERSION {
+        &["vault_metadata"][..]
+    } else {
+        &["credentials", "vault_metadata"][..]
+    };
+    if objects.iter().map(String::as_str).collect::<Vec<_>>() != expected_objects {
         return Err(VaultError::InvalidFile);
     }
 
-    let columns = {
-        let mut statement = connection.prepare("PRAGMA table_xinfo(vault_metadata)")?;
-        let rows = statement.query_map([], |row| row.get::<_, String>(1))?;
-        rows.collect::<Result<Vec<_>, _>>()?
-    };
-    if columns != ["singleton", "vault_id", "wrapped_dek"] {
+    if table_columns(connection, "vault_metadata")? != ["singleton", "vault_id", "wrapped_dek"] {
+        return Err(VaultError::InvalidFile);
+    }
+    if version == SCHEMA_VERSION
+        && table_columns(connection, "credentials")?
+            != [
+                "id",
+                "title",
+                "service",
+                "username",
+                "password",
+                "url",
+                "notes",
+                "category",
+                "tags",
+                "created_at",
+                "updated_at",
+                "favorite",
+            ]
+    {
         return Err(VaultError::InvalidFile);
     }
 
@@ -219,6 +274,29 @@ fn validate_database(connection: &Connection) -> Result<(), VaultError> {
     if integrity != "ok" {
         return Err(VaultError::InvalidFile);
     }
+    Ok(version)
+}
+
+fn table_columns(connection: &Connection, table: &str) -> Result<Vec<String>, VaultError> {
+    let mut statement = connection.prepare(&format!("PRAGMA table_xinfo({table})"))?;
+    let rows = statement.query_map([], |row| row.get::<_, String>(1))?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(VaultError::from)
+}
+
+fn migrate_v1_to_v2(path: &Path, vault_id: &[u8; 16], wrapped: &[u8]) -> Result<(), VaultError> {
+    let mut connection = open_database_for_write(path)?;
+    if validate_database(&connection)? != PREVIOUS_SCHEMA_VERSION {
+        return Ok(());
+    }
+    let (disk_id, disk_wrapped) = read_metadata(&connection)?;
+    if &disk_id != vault_id || disk_wrapped != wrapped {
+        return Err(VaultError::InvalidFile);
+    }
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    create_credentials_table(&transaction)?;
+    transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    transaction.commit()?;
     Ok(())
 }
 
@@ -262,6 +340,13 @@ fn update_wrapped_dek(
     Ok(())
 }
 
+fn map_vault_database(error: VaultError) -> CredentialError {
+    match error {
+        VaultError::Cryptography => CredentialError::Cryptography,
+        _ => CredentialError::Database,
+    }
+}
+
 pub(crate) struct Vault {
     path: PathBuf,
     vault_id: [u8; 16],
@@ -302,9 +387,14 @@ impl Vault {
         validate_path(path)?;
         validate_password(&password)?;
         let connection = open_database(path)?;
+        let version = validate_database(&connection)?;
         let (vault_id, bytes) = read_metadata(&connection)?;
         let wrapped = WrappedDek::from_bytes(&bytes).map_err(map_crypto)?;
         let dek = crypto::vault_key::unlock(password.as_bytes(), &wrapped).map_err(map_crypto)?;
+        drop(connection);
+        if version == PREVIOUS_SCHEMA_VERSION {
+            migrate_v1_to_v2(path, &vault_id, &bytes)?;
+        }
 
         Ok(Self {
             path: path.to_path_buf(),
@@ -339,6 +429,38 @@ impl Vault {
         update_wrapped_dek(&mut connection, &self.vault_id, &old_bytes, &new_bytes)?;
         self.wrapped = replacement;
         Ok(())
+    }
+
+    pub(crate) fn create_credential(
+        &self,
+        input: CredentialInput,
+    ) -> Result<Credential, CredentialError> {
+        let mut connection = open_database_for_write(&self.path).map_err(map_vault_database)?;
+        credentials::create(&mut connection, &self.dek, &self.vault_id, input)
+    }
+
+    pub(crate) fn get_credential(&self, id: &str) -> Result<Credential, CredentialError> {
+        let connection = open_database(&self.path).map_err(map_vault_database)?;
+        credentials::get(&connection, &self.dek, &self.vault_id, id)
+    }
+
+    pub(crate) fn list_credentials(&self) -> Result<Vec<Credential>, CredentialError> {
+        let connection = open_database(&self.path).map_err(map_vault_database)?;
+        credentials::list(&connection, &self.dek, &self.vault_id)
+    }
+
+    pub(crate) fn update_credential(
+        &self,
+        id: &str,
+        input: CredentialInput,
+    ) -> Result<Credential, CredentialError> {
+        let mut connection = open_database_for_write(&self.path).map_err(map_vault_database)?;
+        credentials::update(&mut connection, &self.dek, &self.vault_id, id, input)
+    }
+
+    pub(crate) fn delete_credential(&self, id: &str) -> Result<(), CredentialError> {
+        let mut connection = open_database_for_write(&self.path).map_err(map_vault_database)?;
+        credentials::delete(&mut connection, id)
     }
 }
 
@@ -390,6 +512,10 @@ mod tests {
             Zeroizing::new(current.to_owned()),
             Zeroizing::new(new.to_owned()),
         )
+    }
+
+    fn credential_error<T>(result: Result<T, CredentialError>) -> CredentialError {
+        result.err().unwrap()
     }
 
     #[test]
@@ -595,5 +721,272 @@ mod tests {
             error(create_vault(&directory.0.join("vault.db"), PASSWORD)),
             VaultError::InvalidPath
         );
+    }
+
+    fn credential_input(title: &str, password: &str) -> CredentialInput {
+        CredentialInput {
+            title: title.to_owned(),
+            service: "servicio privado".to_owned(),
+            username: "usuario privado".to_owned(),
+            password: password.to_owned(),
+            url: "https://privado.example".to_owned(),
+            notes: "nota privada".to_owned(),
+            category: Some("categoría privada".to_owned()),
+            tags: vec!["etiqueta privada".to_owned()],
+            favorite: true,
+        }
+    }
+
+    #[test]
+    fn crud_cifrado_sobrevive_al_bloqueo_y_reapertura() {
+        let directory = TestDirectory::new();
+        let path = directory.vault_path();
+        let vault = create_vault(&path, PASSWORD).unwrap();
+        let created = vault
+            .create_credential(credential_input(
+                "título ultrasecreto 83921",
+                "password ultrasecreto 52914",
+            ))
+            .unwrap();
+        let id = created.id.clone();
+        assert_eq!(created.title, "título ultrasecreto 83921");
+        assert!(created.favorite);
+        assert_eq!(created.created_at, created.updated_at);
+
+        let bytes = fs::read(&path).unwrap();
+        for secret in [
+            "título ultrasecreto 83921",
+            "servicio privado",
+            "usuario privado",
+            "password ultrasecreto 52914",
+            "https://privado.example",
+            "nota privada",
+            "categoría privada",
+            "etiqueta privada",
+        ] {
+            assert!(
+                !bytes
+                    .windows(secret.len())
+                    .any(|window| window == secret.as_bytes()),
+                "el archivo contiene texto claro: {secret}"
+            );
+        }
+
+        let fetched = vault.get_credential(&id).unwrap();
+        assert_eq!(fetched.password, "password ultrasecreto 52914");
+        let listed = vault.list_credentials().unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, id);
+
+        let updated = vault
+            .update_credential(
+                &id,
+                credential_input("título actualizado", "password nueva"),
+            )
+            .unwrap();
+        assert_eq!(updated.created_at, created.created_at);
+        assert!(updated.updated_at >= created.updated_at);
+        assert_eq!(
+            vault.list_credentials().unwrap()[0].title,
+            "título actualizado"
+        );
+        drop(vault);
+
+        let reopened = unlock_vault(&path, PASSWORD).unwrap();
+        let persisted = reopened.get_credential(&id).unwrap();
+        assert_eq!(persisted.password, "password nueva");
+        assert_eq!(persisted.tags, ["etiqueta privada"]);
+        reopened.delete_credential(&id).unwrap();
+        assert!(reopened.list_credentials().unwrap().is_empty());
+        assert_eq!(
+            credential_error(reopened.get_credential(&id)),
+            CredentialError::NotFound
+        );
+    }
+
+    #[test]
+    fn ciphertext_no_se_puede_intercambiar_entre_campos_ni_registros() {
+        let directory = TestDirectory::new();
+        let path = directory.vault_path();
+        let vault = create_vault(&path, PASSWORD).unwrap();
+        let first = vault
+            .create_credential(credential_input("primera cuenta", "secreto uno"))
+            .unwrap();
+        let second = vault
+            .create_credential(credential_input("segunda cuenta", "secreto dos"))
+            .unwrap();
+        let connection = Connection::open(&path).unwrap();
+
+        let title: Vec<u8> = connection
+            .query_row(
+                "SELECT title FROM credentials WHERE id = ?1",
+                [&first.id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let first_password: Vec<u8> = connection
+            .query_row(
+                "SELECT password FROM credentials WHERE id = ?1",
+                [&first.id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        connection
+            .execute(
+                "UPDATE credentials SET password = ?1 WHERE id = ?2",
+                (&title, &first.id),
+            )
+            .unwrap();
+        assert_eq!(
+            credential_error(vault.get_credential(&first.id)),
+            CredentialError::Authentication
+        );
+
+        let connection = Connection::open(&path).unwrap();
+        let other_title: Vec<u8> = connection
+            .query_row(
+                "SELECT title FROM credentials WHERE id = ?1",
+                [&second.id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        connection
+            .execute(
+                "UPDATE credentials SET password = ?1 WHERE id = ?2",
+                (&first_password, &first.id),
+            )
+            .unwrap();
+        connection
+            .execute(
+                "UPDATE credentials SET title = ?1 WHERE id = ?2",
+                (&other_title, &first.id),
+            )
+            .unwrap();
+        assert_eq!(
+            credential_error(vault.get_credential(&first.id)),
+            CredentialError::Authentication
+        );
+    }
+
+    #[test]
+    fn rechaza_blobs_manipulados_mayores_al_limite_sqlite() {
+        let directory = TestDirectory::new();
+        let path = directory.vault_path();
+        let vault = create_vault(&path, PASSWORD).unwrap();
+        let credential = vault
+            .create_credential(credential_input("cuenta", "secreto"))
+            .unwrap();
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .execute(
+                "UPDATE credentials SET title = zeroblob(?1) WHERE id = ?2",
+                (MAX_SQLITE_VALUE_BYTES + 1, &credential.id),
+            )
+            .unwrap();
+        assert_eq!(
+            credential_error(vault.get_credential(&credential.id)),
+            CredentialError::Database
+        );
+    }
+
+    #[test]
+    fn una_falla_de_sqlite_no_deja_creacion_o_edicion_parcial() {
+        let directory = TestDirectory::new();
+        let path = directory.vault_path();
+        let vault = create_vault(&path, PASSWORD).unwrap();
+        let existing = vault
+            .create_credential(credential_input("título existente", "secreto anterior"))
+            .unwrap();
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .execute_batch(
+                "CREATE TRIGGER reject_credential_insert
+                 BEFORE INSERT ON credentials
+                 BEGIN
+                     SELECT RAISE(ABORT, 'simulated write failure');
+                 END;
+                 CREATE TRIGGER reject_credential_update
+                 BEFORE UPDATE ON credentials
+                 BEGIN
+                     SELECT RAISE(ABORT, 'simulated write failure');
+                 END;",
+            )
+            .unwrap();
+
+        let mut connection = Connection::open(&path).unwrap();
+        assert_eq!(
+            credential_error(credentials::create(
+                &mut connection,
+                &vault.dek,
+                &vault.vault_id,
+                credential_input("no debe guardarse", "secreto")
+            )),
+            CredentialError::Database
+        );
+        assert_eq!(
+            credential_error(credentials::update(
+                &mut connection,
+                &vault.dek,
+                &vault.vault_id,
+                &existing.id,
+                credential_input("título parcial", "secreto parcial")
+            )),
+            CredentialError::Database
+        );
+        drop(connection);
+        let connection = Connection::open(&path).unwrap();
+        let count: i64 = connection
+            .query_row("SELECT count(*) FROM credentials", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 1);
+        drop(connection);
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .execute_batch(
+                "DROP TRIGGER reject_credential_insert;
+                 DROP TRIGGER reject_credential_update;",
+            )
+            .unwrap();
+        drop(connection);
+        let unchanged = vault.get_credential(&existing.id).unwrap();
+        assert_eq!(unchanged.title, "título existente");
+        assert_eq!(unchanged.password, "secreto anterior");
+    }
+
+    #[test]
+    fn migra_v1_solo_despues_de_autenticar_y_conserva_el_envoltorio() {
+        let directory = TestDirectory::new();
+        let path = directory.vault_path();
+        let vault = create_vault(&path, PASSWORD).unwrap();
+        let original_id = vault.vault_id;
+        let original_wrapped = vault.wrapped.to_bytes();
+        drop(vault);
+
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .execute_batch("DROP TABLE credentials; PRAGMA user_version = 1;")
+            .unwrap();
+        drop(connection);
+
+        assert_eq!(
+            error(unlock_vault(&path, NEW_PASSWORD)),
+            VaultError::Authentication
+        );
+        let connection = Connection::open(&path).unwrap();
+        let version: i32 = connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, PREVIOUS_SCHEMA_VERSION);
+        drop(connection);
+
+        let unlocked = unlock_vault(&path, PASSWORD).unwrap();
+        assert_eq!(unlocked.vault_id, original_id);
+        assert_eq!(unlocked.wrapped.to_bytes(), original_wrapped);
+        let connection = Connection::open(&path).unwrap();
+        let version: i32 = connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        assert_eq!(unlocked.list_credentials().unwrap().len(), 0);
     }
 }

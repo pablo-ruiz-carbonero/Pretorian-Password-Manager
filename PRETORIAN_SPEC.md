@@ -393,6 +393,11 @@ Las migraciones deben ser explícitas, comprobables y respaldadas por
 tests. Nunca se modificará una bóveda sin una estrategia de recuperación
 ante fallo.
 
+La Fase 3 incorpora el esquema v2. La migración desde el esquema v1 de
+Fase 2 se ejecuta en una única transacción y solo después de autenticar
+correctamente el envoltorio de la DEK; las versiones desconocidas o los
+esquemas inesperados se rechazan sin modificarlos.
+
 ------------------------------------------------------------------------
 
 ## 7. Recuperación de la bóveda
@@ -692,7 +697,9 @@ comprobada.
 
 Tareas: - Modelo de credencial. - Crear registro. - Leer registro. -
 Editar registro. - Eliminar registro. - Cifrar campos sensibles. -
-Añadir categorías y etiquetas según diseño aprobado.
+Añadir categorías y etiquetas según diseño aprobado. Cada ciphertext de
+campo debe autenticarse con AAD ligada a la versión, bóveda, registro y
+campo. Migrar v1 a v2 de forma atómica después de autenticar la bóveda.
 
 Pruebas obligatorias: - CRUD completo. - No aparecen campos sensibles en
 claro en el archivo. - Los datos sobreviven al cierre y reapertura. -
