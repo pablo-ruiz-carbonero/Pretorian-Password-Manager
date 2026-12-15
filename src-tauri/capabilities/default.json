@@ -13,6 +13,7 @@
     "allow-credential-get",
     "allow-credential-list",
     "allow-credential-update",
-    "allow-credential-delete"
+    "allow-credential-delete",
+    "allow-password-generate"
   ]
 }

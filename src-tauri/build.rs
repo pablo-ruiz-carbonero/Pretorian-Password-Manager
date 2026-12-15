@@ -11,6 +11,7 @@ fn main() {
             "credential_list",
             "credential_update",
             "credential_delete",
+            "password_generate",
         ]),
     ))
     .expect("fallo al configurar tauri-build");

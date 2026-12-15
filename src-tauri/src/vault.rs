@@ -13,7 +13,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use rusqlite::{Connection, OpenFlags, TransactionBehavior};
 use zeroize::Zeroizing;
 
-use crate::credentials::{self, Credential, CredentialError, CredentialInput};
+use crate::credentials::{self, Credential, CredentialError, CredentialInput, CredentialSummary};
 use crate::crypto::{self, random::random_array, CryptoError, KdfParams, SecretKey, WrappedDek};
 
 const APPLICATION_ID: i32 = 0x5052_5456;
@@ -444,7 +444,7 @@ impl Vault {
         credentials::get(&connection, &self.dek, &self.vault_id, id)
     }
 
-    pub(crate) fn list_credentials(&self) -> Result<Vec<Credential>, CredentialError> {
+    pub(crate) fn list_credentials(&self) -> Result<Vec<CredentialSummary>, CredentialError> {
         let connection = open_database(&self.path).map_err(map_vault_database)?;
         credentials::list(&connection, &self.dek, &self.vault_id)
     }

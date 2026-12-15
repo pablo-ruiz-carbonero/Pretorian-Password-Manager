@@ -3,10 +3,10 @@
 Gestor de contraseñas de escritorio, **local y offline**. Windows 10/11 y Linux.
 La fuente de verdad del proyecto es [`PRETORIAN_SPEC.md`](./PRETORIAN_SPEC.md).
 
-> **Estado: Fase 3 (CRUD cifrado, backend).** Se puede crear,
-> desbloquear y bloquear una bóveda SQLite, y gestionar credenciales cifradas.
-> La interfaz todavía no está conectada (Fase 4): no uses esta versión para
-> guardar secretos reales.
+> **Estado: Fase 4 (interfaz funcional, validación local).** La interfaz ya
+> conecta creación/desbloqueo, CRUD, búsqueda, favoritos, generador y ajustes
+> con el backend cifrado. La aceptación en Windows y Linux sigue pendiente;
+> no uses esta versión para guardar secretos reales.
 > Los parámetros Argon2id siguen provisionales. Detalles en
 > [`docs/FASE-2.md`](./docs/FASE-2.md).
 
@@ -41,6 +41,7 @@ src-tauri/           Backend Rust
   src/crypto/        Argon2id, XChaCha20-Poly1305 y envoltorio KEK/DEK
   src/vault.rs       Ciclo de vida y persistencia SQLite (Fase 2)
   src/credentials.rs Modelo y CRUD cifrado de credenciales (Fase 3)
+  src/password.rs    Generador criptográfico del sistema (Fase 4)
   capabilities/      Permisos mínimos de la ventana
 docs/                Decisiones y resultados por fase
 ```
@@ -50,13 +51,14 @@ y las carpetas `features/*` se crearán cuando su fase los necesite.
 
 ## Reglas ya aplicadas en esta base
 
-- **Capacidades mínimas:** `build.rs` registra solo `app_info` y los cuatro
-  comandos del ciclo de vida; la capacidad concede únicamente esos permisos.
+- **Capacidades mínimas:** `build.rs` registra explícitamente los comandos
+  de bóveda, credenciales y generador; la capacidad concede únicamente esos permisos.
 - **CSP estricta:** sin recursos remotos, scripts inline ni `connect-src` externo.
 - **Sin servidor HTTP local, sin telemetría, sin plugins de red.**
 - **ESLint** prohíbe `localStorage`, `sessionStorage`, `Math.random` y `console.log`
   en el frontend.
 
 Consulta [`docs/FASE-0.md`](./docs/FASE-0.md), [`docs/FASE-1.md`](./docs/FASE-1.md),
-[`docs/FASE-2.md`](./docs/FASE-2.md) y [`docs/FASE-3.md`](./docs/FASE-3.md)
+[`docs/FASE-2.md`](./docs/FASE-2.md), [`docs/FASE-3.md`](./docs/FASE-3.md) y
+[`docs/FASE-4.md`](./docs/FASE-4.md)
 para el estado y resultados reales de pruebas.

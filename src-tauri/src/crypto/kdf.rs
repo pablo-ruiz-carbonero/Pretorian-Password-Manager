@@ -89,6 +89,9 @@ pub fn derive_kek(password: &[u8], salt: &[u8; SALT_LEN], params: &KdfParams) ->
 }
 
 #[cfg(test)]
+pub(crate) use tests::min_params;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -198,6 +201,3 @@ mod tests {
         assert!(KdfParams::new(d.m_cost_kib(), d.t_cost(), d.p_cost()).is_ok());
     }
 }
-
-#[cfg(test)]
-pub(crate) use tests::min_params;

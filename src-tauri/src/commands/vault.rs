@@ -4,7 +4,8 @@ use std::sync::Mutex;
 use tauri::State;
 use zeroize::Zeroizing;
 
-use crate::credentials::{Credential, CredentialInput};
+use crate::credentials::{Credential, CredentialInput, CredentialSummary};
+use crate::password;
 use crate::vault::{Vault, VaultError};
 
 #[derive(Default)]
@@ -75,13 +76,14 @@ pub fn vault_change_password(
 pub fn credential_create(
     state: State<'_, VaultState>,
     input: CredentialInput,
-) -> Result<Credential, String> {
+) -> Result<CredentialSummary, String> {
     let active = lock_state(&state).map_err(|error| error.to_string())?;
     let vault = active
         .as_ref()
         .ok_or_else(|| VaultError::NotUnlocked.to_string())?;
     vault
         .create_credential(input)
+        .map(Credential::into_summary)
         .map_err(|error| error.to_string())
 }
 
@@ -95,7 +97,7 @@ pub fn credential_get(state: State<'_, VaultState>, id: String) -> Result<Creden
 }
 
 #[tauri::command]
-pub fn credential_list(state: State<'_, VaultState>) -> Result<Vec<Credential>, String> {
+pub fn credential_list(state: State<'_, VaultState>) -> Result<Vec<CredentialSummary>, String> {
     let active = lock_state(&state).map_err(|error| error.to_string())?;
     let vault = active
         .as_ref()
@@ -108,13 +110,14 @@ pub fn credential_update(
     state: State<'_, VaultState>,
     id: String,
     input: CredentialInput,
-) -> Result<Credential, String> {
+) -> Result<CredentialSummary, String> {
     let active = lock_state(&state).map_err(|error| error.to_string())?;
     let vault = active
         .as_ref()
         .ok_or_else(|| VaultError::NotUnlocked.to_string())?;
     vault
         .update_credential(&id, input)
+        .map(Credential::into_summary)
         .map_err(|error| error.to_string())
 }
 
@@ -127,4 +130,24 @@ pub fn credential_delete(state: State<'_, VaultState>, id: String) -> Result<(),
     vault
         .delete_credential(&id)
         .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn password_generate(
+    length: usize,
+    uppercase: bool,
+    lowercase: bool,
+    digits: bool,
+    symbols: bool,
+    exclude_ambiguous: bool,
+) -> Result<String, String> {
+    password::generate(
+        length,
+        uppercase,
+        lowercase,
+        digits,
+        symbols,
+        exclude_ambiguous,
+    )
+    .map_err(|error| error.to_string())
 }

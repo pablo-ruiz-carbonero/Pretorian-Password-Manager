@@ -85,6 +85,33 @@ pub(crate) struct Credential {
     pub favorite: bool,
 }
 
+#[derive(Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub(crate) struct CredentialSummary {
+    pub id: String,
+    pub title: String,
+    pub service: String,
+    pub username: String,
+    pub category: Option<String>,
+    pub tags: Vec<String>,
+    pub updated_at: u64,
+    pub favorite: bool,
+}
+
+impl Credential {
+    pub(crate) fn into_summary(self) -> CredentialSummary {
+        CredentialSummary {
+            id: self.id.clone(),
+            title: self.title.clone(),
+            service: self.service.clone(),
+            username: self.username.clone(),
+            category: self.category.clone(),
+            tags: self.tags.clone(),
+            updated_at: self.updated_at,
+            favorite: self.favorite,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 #[repr(u8)]
 enum Field {
@@ -111,6 +138,16 @@ struct SealedFields {
     category: Vec<u8>,
     tags: Vec<u8>,
     created_at: Vec<u8>,
+    updated_at: Vec<u8>,
+    favorite: Vec<u8>,
+}
+
+struct SealedSummaryFields {
+    title: Vec<u8>,
+    service: Vec<u8>,
+    username: Vec<u8>,
+    category: Vec<u8>,
+    tags: Vec<u8>,
     updated_at: Vec<u8>,
     favorite: Vec<u8>,
 }
@@ -377,6 +414,50 @@ fn decrypt_record(
     })
 }
 
+fn decrypt_summary(
+    dek: &SecretKey,
+    vault_id: &[u8; ID_LEN],
+    id: String,
+    fields: SealedSummaryFields,
+) -> Result<CredentialSummary, CredentialError> {
+    let record_id = decode_id(&id)?;
+    let title = open_field(dek, vault_id, &record_id, Field::Title, &fields.title)?;
+    let service = open_field(dek, vault_id, &record_id, Field::Service, &fields.service)?;
+    let username = open_field(dek, vault_id, &record_id, Field::Username, &fields.username)?;
+    let category = open_field(dek, vault_id, &record_id, Field::Category, &fields.category)?;
+    let tags = open_field(dek, vault_id, &record_id, Field::Tags, &fields.tags)?;
+    let updated_at = open_field(
+        dek,
+        vault_id,
+        &record_id,
+        Field::UpdatedAt,
+        &fields.updated_at,
+    )?;
+    let favorite = open_field(dek, vault_id, &record_id, Field::Favorite, &fields.favorite)?;
+    let updated_at = u64::from_le_bytes(
+        updated_at
+            .as_slice()
+            .try_into()
+            .map_err(|_| CredentialError::InvalidData)?,
+    );
+    let favorite = match favorite.as_slice() {
+        [0] => false,
+        [1] => true,
+        _ => return Err(CredentialError::InvalidData),
+    };
+
+    Ok(CredentialSummary {
+        id,
+        title: decode_string(&title)?,
+        service: decode_string(&service)?,
+        username: decode_string(&username)?,
+        category: serde_json::from_slice(&category).map_err(|_| CredentialError::InvalidData)?,
+        tags: serde_json::from_slice(&tags).map_err(|_| CredentialError::InvalidData)?,
+        updated_at,
+        favorite,
+    })
+}
+
 fn insert_fields(
     connection: &Connection,
     id: &str,
@@ -486,27 +567,22 @@ pub(crate) fn list(
     connection: &Connection,
     dek: &SecretKey,
     vault_id: &[u8; ID_LEN],
-) -> Result<Vec<Credential>, CredentialError> {
+) -> Result<Vec<CredentialSummary>, CredentialError> {
     let mut statement = connection.prepare(
-        "SELECT id, title, service, username, password, url, notes, category, tags,
-                created_at, updated_at, favorite
+        "SELECT id, title, service, username, category, tags, updated_at, favorite
          FROM credentials ORDER BY id",
     )?;
     let rows = statement.query_map([], |row| {
         Ok((
             row.get::<_, String>(0)?,
-            SealedFields {
+            SealedSummaryFields {
                 title: row.get(1)?,
                 service: row.get(2)?,
                 username: row.get(3)?,
-                password: row.get(4)?,
-                url: row.get(5)?,
-                notes: row.get(6)?,
-                category: row.get(7)?,
-                tags: row.get(8)?,
-                created_at: row.get(9)?,
-                updated_at: row.get(10)?,
-                favorite: row.get(11)?,
+                category: row.get(4)?,
+                tags: row.get(5)?,
+                updated_at: row.get(6)?,
+                favorite: row.get(7)?,
             },
         ))
     })?;
@@ -514,7 +590,7 @@ pub(crate) fn list(
     let mut credentials = Vec::new();
     for row in rows {
         let (id, fields) = row?;
-        credentials.push(decrypt_record(dek, vault_id, id, fields)?);
+        credentials.push(decrypt_summary(dek, vault_id, id, fields)?);
     }
     Ok(credentials)
 }
@@ -651,5 +727,74 @@ mod tests {
             validate_input(&too_many_tags),
             Err(CredentialError::InvalidInput)
         );
+    }
+
+    #[test]
+    fn descifra_resumen_sin_incluir_campos_secretos() {
+        let dek = key();
+        let vault_id = [1; ID_LEN];
+        let record_id = [2; ID_LEN];
+        let id = encode_id(&record_id);
+        let fields = SealedSummaryFields {
+            title: seal_field(
+                &dek,
+                &vault_id,
+                &record_id,
+                Field::Title,
+                &string_bytes("Correo").unwrap(),
+            )
+            .unwrap(),
+            service: seal_field(
+                &dek,
+                &vault_id,
+                &record_id,
+                Field::Service,
+                &string_bytes("mail.example").unwrap(),
+            )
+            .unwrap(),
+            username: seal_field(
+                &dek,
+                &vault_id,
+                &record_id,
+                Field::Username,
+                &string_bytes("usuario@example.test").unwrap(),
+            )
+            .unwrap(),
+            category: seal_field(
+                &dek,
+                &vault_id,
+                &record_id,
+                Field::Category,
+                &optional_string_bytes(&Some("personal".to_owned())).unwrap(),
+            )
+            .unwrap(),
+            tags: seal_field(
+                &dek,
+                &vault_id,
+                &record_id,
+                Field::Tags,
+                &serde_json::to_vec(&["correo"]).unwrap(),
+            )
+            .unwrap(),
+            updated_at: seal_field(
+                &dek,
+                &vault_id,
+                &record_id,
+                Field::UpdatedAt,
+                &42u64.to_le_bytes(),
+            )
+            .unwrap(),
+            favorite: seal_field(&dek, &vault_id, &record_id, Field::Favorite, &[1]).unwrap(),
+        };
+
+        let summary = decrypt_summary(&dek, &vault_id, id.clone(), fields).unwrap();
+        assert_eq!(summary.id, id);
+        assert_eq!(summary.title, "Correo");
+        assert_eq!(summary.service, "mail.example");
+        assert_eq!(summary.username, "usuario@example.test");
+        assert_eq!(summary.category.as_deref(), Some("personal"));
+        assert_eq!(summary.tags, ["correo"]);
+        assert_eq!(summary.updated_at, 42);
+        assert!(summary.favorite);
     }
 }

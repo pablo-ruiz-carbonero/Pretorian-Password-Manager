@@ -728,6 +728,12 @@ bloqueada.
 **Puerta de salida:** todos los flujos principales funcionan en Windows
 y Linux.
 
+**Estado de implementación:** la interfaz React está conectada a los comandos
+Tauri para creación/desbloqueo, gestión de credenciales, búsqueda, filtros,
+favoritos, generador, portapapeles y cambio de contraseña. Los tests locales
+cubren los flujos principales; la comprobación de aceptación en Windows y Linux
+sigue pendiente. El portapapeles no se limpia automáticamente hasta la Fase 5.
+
 ### Fase 5 --- Seguridad operativa y recuperación
 
 **Objetivo:** endurecer el comportamiento de la aplicación.
