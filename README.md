@@ -19,6 +19,10 @@ La fuente de verdad del proyecto es [`PRETORIAN_SPEC.md`](./PRETORIAN_SPEC.md).
 - **Windows 10/11:** Microsoft C++ Build Tools y WebView2 (ver
   [requisitos de Tauri 2](https://v2.tauri.app/start/prerequisites/)).
 
+## Instalación
+
+Consulta la [guía detallada de instalación](./docs/INSTALACION.md) para descargar `.exe`/`.msi` en Windows y `.deb`/`.AppImage` en Linux, verificar hashes e ejecutar el smoke test.
+
 ## Comandos
 
 | Comando               | Qué hace                                        |
@@ -60,6 +64,7 @@ y las carpetas `features/*` se crearán cuando su fase los necesite.
 
 Consulta [`docs/FASE-0.md`](./docs/FASE-0.md), [`docs/FASE-1.md`](./docs/FASE-1.md),
 [`docs/FASE-2.md`](./docs/FASE-2.md), [`docs/FASE-3.md`](./docs/FASE-3.md),
-[`docs/FASE-4.md`](./docs/FASE-4.md), [`docs/FASE-5.md`](./docs/FASE-5.md) y
-[`docs/FASE-6.md`](./docs/FASE-6.md)
+[`docs/FASE-4.md`](./docs/FASE-4.md), [`docs/FASE-5.md`](./docs/FASE-5.md),
+[`docs/FASE-6.md`](./docs/FASE-6.md), [`docs/FASE-7.md`](./docs/FASE-7.md) y
+[`docs/INSTALACION.md`](./docs/INSTALACION.md)
 para el estado y resultados reales de pruebas.
