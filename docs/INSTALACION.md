@@ -17,6 +17,8 @@ Esta guía explica cómo conseguir e instalar los paquetes oficiales generados p
 
 Cada release solo debería considerarse válida después de que el workflow haya completado el build en Windows y Linux sin fallos.
 
+GitHub muestra siempre enlaces automáticos **Source code (zip/tar.gz)**. No son instaladores. Los instaladores aparecen como archivos adjuntos cuando el workflow de CI termina correctamente; si solo ves los archivos de código fuente, aún no se han generado o publicado los paquetes.
+
 ### Opción B: GitHub Actions
 
 Usa esta opción si aún no existe una release o necesitas el último artefacto creado por una ejecución concreta.
@@ -43,7 +45,9 @@ git tag "$VERSION"
 git push origin "$VERSION"
 ```
 
-El tag debe comenzar por `v`. Al enviarlo, GitHub Actions construirá las versiones Windows/Linux y una prerelease que contendrá los paquetes y el manifiesto combinado de hashes.
+El tag debe comenzar por `v` y el workflow actualizado debe estar ya en la rama predeterminada. Al enviarlo, GitHub Actions construirá las versiones Windows/Linux y adjuntará los paquetes y el manifiesto combinado de hashes a la prerelease. Si la prerelease ya existe, el workflow añade o reemplaza los adjuntos en lugar de intentar crear otra.
+
+Para procesar un tag existente después de actualizar el workflow, ejecuta manualmente **CI → Run workflow** desde la rama predeterminada e introduce el tag, o ejecuta `gh workflow run ci.yml -f release_tag=v0.0.1`. La ejecución debe terminar correctamente antes de descargar los instaladores desde la release.
 
 ## 2. Verificar los archivos descargados
 

@@ -26,9 +26,9 @@ find deb appimage -type f \( -name '*.deb' -o -name '*.AppImage' \) -exec sha256
 
 ## GitHub Actions
 
-El workflow actual ejecuta checks en Ubuntu y Windows. Al publicar un tag `vX.Y.Z`, el job `release` construye paquetes en Windows y Ubuntu, recopila los artefactos y genera `SHA256SUMS.txt`.
+El workflow ejecuta checks en Ubuntu y Windows. Al publicar un tag `vX.Y.Z`, el job `release` construye paquetes en Windows y Ubuntu, recopila los artefactos y genera `SHA256SUMS.txt`. También puede ejecutarse manualmente para procesar un tag existente.
 
-El job `publish` descarga los artefactos de ambos sistemas, genera un manifiesto combinado `SHA256SUMS.txt` y crea una GitHub prerelease. Las prereleases siguen bloqueadas para uso estable hasta completar los smoke tests reales.
+El job `publish` descarga los artefactos de ambos sistemas, genera un manifiesto combinado `SHA256SUMS.txt` y adjunta los archivos a la GitHub prerelease; la crea únicamente cuando todavía no existe. GitHub muestra además los ZIP/TAR.GZ automáticos del código fuente, que no son instaladores. Las prereleases siguen bloqueadas para uso estable hasta completar los smoke tests reales.
 
 ## Instalación
 
