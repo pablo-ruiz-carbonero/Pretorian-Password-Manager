@@ -66,7 +66,7 @@ Nota de proceso: un test (`ni_errores_ni_debug_filtran_secretos`) falló en la p
 ## Limitaciones conocidas y riesgos
 
 - **Memoria**: `zeroize` borra las claves al destruirse, pero hay copias temporales en pila (p. ej. `*out` en `derive_kek` y el array intermedio en `unlock`) que no se borran explícitamente, y no se controla swap, hibernación ni volcados (spec §5.5). Pendiente de revisión en Fase 5.
-- **Contraseña**: la API recibe `&[u8]`; borrar la copia del llamador es responsabilidad de la capa superior. Solo se rechaza la vacía; la política de longitud mínima está sin decidir.
+- **Contraseña**: la API criptográfica recibe `&[u8]`; borrar la copia del llamador es responsabilidad de la capa superior. La política acordada para bóvedas es un mínimo de 12 caracteres y se aplica en la capa de ciclo de vida (Fase 2), no en esta API aislada.
 - **Parámetros KDF**: provisionales y sin medir en Windows 10/11 ni Linux objetivo.
 - **Sin canal lateral probado**: no se han realizado pruebas de tiempo constante propias; se confía en las bibliotecas.
 - **Fuera de alcance aquí**: cambio de contraseña, clave de recuperación, AAD por registro (Fase 3), migraciones.
@@ -79,10 +79,10 @@ Nota de proceso: un test (`ni_errores_ni_debug_filtran_secretos`) falló en la p
 - Compilación y tests en Windows.
 - Ejecución del CI.
 
-## Puerta de salida (pendiente de tu revisión)
+## Puerta de salida
 
-"Pruebas criptográficas automatizadas y **revisión del diseño** antes de persistir datos." Las pruebas están; falta tu revisión y la decisión sobre los parámetros definitivos.
+Las pruebas criptográficas están. Los parámetros Argon2id siguen provisionales y pendientes de medir en hardware objetivo. Por autorización expresa, la Fase 2 comienza antes de cerrar esta puerta formal: se mantienen `m=64 MiB, t=3, p=1` como valor provisional documentado y la revisión completa del diseño sigue pendiente.
 
 ## Siguiente paso propuesto: Fase 2
 
-Formato SQLite de `pretorian.vault`, crear/bloquear/desbloquear bóveda y cambio de contraseña. Decisiones previas: qué metadatos quedan en claro (§6.3) y política de contraseña mínima.
+Formato SQLite de `pretorian.vault`, crear/bloquear/desbloquear bóveda y cambio de contraseña. Las decisiones sobre metadatos visibles y longitud mínima de contraseña quedaron registradas en §15 de la SPEC.

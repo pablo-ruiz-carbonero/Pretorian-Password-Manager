@@ -1,7 +1,11 @@
 //! Comandos Tauri expuestos al frontend. Cada comando debe ser explícito,
 //! de alcance reducido y validar sus argumentos en Rust (spec §3.2).
 
+pub mod vault;
+
 use serde::Serialize;
+
+pub use vault::VaultState;
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct AppInfo {

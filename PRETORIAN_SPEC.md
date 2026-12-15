@@ -119,8 +119,8 @@ desinstalación sin pérdida accidental de datos.
   Estilos/componentes     Tailwind CSS +          Interfaz minimalista
                           shadcn/ui               
 
-  Persistencia            SQLite                  Metadatos y ciphertext
-                                                  local
+  Persistencia            SQLite (`rusqlite`,     Metadatos técnicos y
+                          SQLite incluido)        ciphertext local
 
   KDF                     Argon2id                Derivación de claves
                                                   desde la contraseña
@@ -366,12 +366,12 @@ Los valores sensibles deben cifrarse antes de persistirse.
   Contraseña                  Cifrado
   URL                         Cifrado
   Notas                       Cifrado
-  Categorías y etiquetas      Preferiblemente cifradas
-  Fechas                      Evaluar si se cifran para minimizar metadatos
+  Categorías y etiquetas      Cifradas
+  Fechas                      Cifradas
 
-La especificación final del esquema deberá decidir qué metadatos quedan
-visibles. Por defecto, minimizar los metadatos que revelen hábitos o
-servicios utilizados.
+Decisión acordada: solo quedan visibles metadatos técnicos necesarios para
+abrir y versionar la bóveda. Fechas, categorías y etiquetas se cifran para
+minimizar metadatos que revelen hábitos o servicios utilizados.
 
 ### 6.4. Integridad y corrupción
 
@@ -559,6 +559,8 @@ centrarse en funcionalidad y seguridad.
 -   No mostrar secretos en notificaciones.
 -   No guardar secretos en almacenamiento web local, localStorage o
     sessionStorage.
+-   Exigir al menos 12 caracteres en la contraseña maestra; la validación
+    obligatoria se aplica en Rust, no solo en la interfaz.
 -   No incluir secretos en URLs, estados de navegación ni telemetría.
 -   Evitar que el contenido sensible quede visible en vistas previas
     innecesarias.
@@ -913,6 +915,8 @@ cumplir todo lo siguiente:
   Coste objetivo de 0 €                             Acordada
   Tauri 2 + Rust + React + TypeScript               Dirección elegida
   SQLite como persistencia                          Dirección elegida
+  `rusqlite` con SQLite incluido                     Acordada
+  RustCrypto (`argon2`, `chacha20poly1305`)          Selección Fase 1
   Argon2id + XChaCha20-Poly1305                     Diseño criptográfico propuesto
   KEK/DEK                                           Diseño elegido como objetivo
   Archivo portable `pretorian.vault`                Acordada
@@ -920,13 +924,13 @@ cumplir todo lo siguiente:
   Diseño minimalista, personalización posterior     Acordada
   Seguridad A y B prioritarias                      Acordada
   Pruebas obligatorias antes de avanzar de fase     Acordada
+  Contraseña maestra de mínimo 12 caracteres         Acordada
+  Solo metadatos técnicos visibles                  Acordada
+  Fechas, categorías y etiquetas cifradas           Acordada
 
 ### 15.2. Pendientes de validar técnicamente
 
--   Biblioteca Rust exacta para Argon2id y XChaCha20-Poly1305.
 -   Parámetros Argon2id medidos en hardware objetivo.
--   Formato exacto del archivo SQLite y esquema inicial.
--   Campos y metadatos que permanecerán en claro.
 -   Gestión exacta de claves y buffers en memoria.
 -   Integración de bloqueo con eventos de Windows y Linux.
 -   Formato y diseño del mecanismo de recuperación.

@@ -1,7 +1,7 @@
-//! Módulo criptográfico de Pretorian (Fase 1: prototipo aislado).
+//! Módulo criptográfico de Pretorian, integrado por el backend de bóveda.
 //!
-//! Aislado = no depende de Tauri, de SQLite ni de la interfaz, y todavía NO está
-//! expuesto como comando. Se conectará a la bóveda real en la Fase 2.
+//! No depende de Tauri, SQLite ni de la interfaz y nunca se expone directamente
+//! como comando. El backend de bóveda controla su uso y conserva las claves en Rust.
 //!
 //! Capas (cada una hace una sola cosa):
 //!   error      -> tipo de error sin información sensible

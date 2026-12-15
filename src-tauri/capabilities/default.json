@@ -3,5 +3,11 @@
   "identifier": "default",
   "description": "Capacidades mínimas de la ventana principal: solo los comandos propios necesarios.",
   "windows": ["main"],
-  "permissions": ["allow-app-info"]
+  "permissions": [
+    "allow-app-info",
+    "allow-vault-create",
+    "allow-vault-unlock",
+    "allow-vault-lock",
+    "allow-vault-change-password"
+  ]
 }

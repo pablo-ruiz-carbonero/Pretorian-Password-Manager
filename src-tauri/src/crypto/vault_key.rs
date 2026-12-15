@@ -98,17 +98,20 @@ impl WrappedDek {
 /// Crea una bóveda nueva: devuelve la DEK (en memoria) y su envoltorio (para guardar).
 pub fn create(password: &[u8], params: KdfParams) -> Result<(SecretKey, WrappedDek)> {
     let dek = SecretKey::random()?;
+    let wrapped = wrap(password, &dek, params)?;
+    Ok((dek, wrapped))
+}
+
+/// Envuelve una DEK existente; se usa al cambiar la contraseña maestra.
+pub(crate) fn wrap(password: &[u8], dek: &SecretKey, params: KdfParams) -> Result<WrappedDek> {
     let salt = random_array::<SALT_LEN>()?;
     let kek = derive_kek(password, &salt, &params)?;
     let sealed_dek = seal(&kek, dek.expose(), &header_bytes(&params, &salt))?;
-    Ok((
-        dek,
-        WrappedDek {
-            params,
-            salt,
-            sealed_dek,
-        },
-    ))
+    Ok(WrappedDek {
+        params,
+        salt,
+        sealed_dek,
+    })
 }
 
 /// Desbloquea: contraseña + envoltorio -> DEK. Contraseña incorrecta o envoltorio

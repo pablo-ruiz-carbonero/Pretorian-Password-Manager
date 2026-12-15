@@ -3,12 +3,12 @@
 Gestor de contraseñas de escritorio, **local y offline**. Windows 10/11 y Linux.
 La fuente de verdad del proyecto es [`PRETORIAN_SPEC.md`](./PRETORIAN_SPEC.md).
 
-> **Estado: Fase 1 (prototipo criptográfico aislado).** La app es mínima (Tauri 2 +
-> React + TypeScript) y existe un módulo `src-tauri/src/crypto/` con KEK/DEK,
-> Argon2id y XChaCha20-Poly1305, **todavía no conectado** a la interfaz ni a una
-> bóveda en disco. No hay gestión de credenciales ni persistencia: no uses esta
-> versión para guardar secretos reales. Detalles y resultados en
-> [`docs/FASE-1.md`](./docs/FASE-1.md).
+> **Estado: Fase 2 (ciclo de vida de bóveda, backend).** Se puede crear,
+> desbloquear, bloquear y cambiar la contraseña de un archivo SQLite
+> `pretorian.vault`. La interfaz todavía no está conectada y no hay gestión de
+> credenciales (Fase 3): no uses esta versión para guardar secretos reales.
+> Los parámetros Argon2id siguen provisionales. Detalles en
+> [`docs/FASE-2.md`](./docs/FASE-2.md).
 
 ## Requisitos
 
@@ -37,8 +37,9 @@ src/                 Frontend React/TS (sin criptografía ni acceso a la base de
   app/               Componente raíz
   services/          Único punto de contacto con comandos Tauri
 src-tauri/           Backend Rust
-  src/commands/      Comandos expuestos al frontend
-  src/crypto/        Módulo criptográfico aislado (Fase 1; sin exponer al frontend)
+  src/commands/      Comandos explícitos expuestos al frontend
+  src/crypto/        Argon2id, XChaCha20-Poly1305 y envoltorio KEK/DEK
+  src/vault.rs       Ciclo de vida y persistencia SQLite (Fase 2)
   capabilities/      Permisos mínimos de la ventana
 docs/                Decisiones y resultados por fase
 ```
@@ -48,11 +49,12 @@ y las carpetas `features/*` se crearán cuando su fase los necesite.
 
 ## Reglas ya aplicadas en esta base
 
-- **Capacidades mínimas:** `build.rs` solo registra el comando `app_info` y
-  `capabilities/default.json` solo concede `allow-app-info`.
+- **Capacidades mínimas:** `build.rs` registra solo `app_info` y los cuatro
+  comandos del ciclo de vida; la capacidad concede únicamente esos permisos.
 - **CSP estricta:** sin recursos remotos, scripts inline ni `connect-src` externo.
 - **Sin servidor HTTP local, sin telemetría, sin plugins de red.**
 - **ESLint** prohíbe `localStorage`, `sessionStorage`, `Math.random` y `console.log`
   en el frontend.
 
-Consulta [`docs/FASE-0.md`](./docs/FASE-0.md) para el estado y los resultados reales de pruebas.
+Consulta [`docs/FASE-0.md`](./docs/FASE-0.md), [`docs/FASE-1.md`](./docs/FASE-1.md)
+y [`docs/FASE-2.md`](./docs/FASE-2.md) para el estado y resultados reales de pruebas.
