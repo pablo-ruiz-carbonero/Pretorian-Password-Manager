@@ -1,7 +1,7 @@
 # PRETORIAN --- Especificación del producto y plan de desarrollo
 
-> **Estado:** Fase 4 implementada y validada localmente; Fase 5 implementada
-> localmente y pendiente de aceptación E2E en Windows/Linux, con asuntos registrados en la documentación\
+> **Estado:** Fases 4 y 5 implementadas localmente; Fase 6 de auditoría
+> y robustez en ejecución, con aceptación E2E pendiente en Windows/Linux\
 > **Fecha:** 15 de diciembre de 2026\
 > **Producto:** Pretorian Desktop\
 > **Objetivo:** construir un gestor de contraseñas de escritorio, local

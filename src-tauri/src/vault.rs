@@ -137,6 +137,9 @@ fn decode_recovery_code(code: &str) -> Result<[u8; RECOVERY_KEY_BYTES], VaultErr
     if output != bytes.len() {
         return Err(VaultError::Authentication);
     }
+    if encode_recovery_code(&bytes) != code {
+        return Err(VaultError::Authentication);
+    }
     Ok(bytes)
 }
 
@@ -1151,6 +1154,22 @@ mod tests {
         let unchanged = vault.get_credential(&existing.id).unwrap();
         assert_eq!(unchanged.title, "título existente");
         assert_eq!(unchanged.password, "secreto anterior");
+    }
+
+    #[test]
+    fn codigo_recuperacion_rechaza_padding_no_canonico() {
+        let bytes = [0x5a; RECOVERY_KEY_BYTES];
+        let canonical = encode_recovery_code(&bytes);
+        assert_eq!(decode_recovery_code(&canonical).unwrap(), bytes);
+
+        let mut padded = canonical.clone();
+        let last = padded.pop().unwrap();
+        let replacement = if last == 'A' { 'B' } else { 'A' };
+        padded.push(replacement);
+        assert_eq!(
+            error(decode_recovery_code(&padded)),
+            VaultError::Authentication
+        );
     }
 
     #[test]

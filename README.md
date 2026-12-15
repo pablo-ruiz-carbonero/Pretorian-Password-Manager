@@ -3,7 +3,7 @@
 Gestor de contraseñas de escritorio, **local y offline**. Windows 10/11 y Linux.
 La fuente de verdad del proyecto es [`PRETORIAN_SPEC.md`](./PRETORIAN_SPEC.md).
 
-> **Estado: Fase 5 implementada localmente y pendiente de aceptación E2E.** La Fase 4 está implementada y
+> **Estado: Fase 6 en ejecución.** La Fase 5 está implementada localmente y
 > validada localmente. Los asuntos operativos y de recuperación están listados
 > en [`docs/FASE-5.md`](./docs/FASE-5.md). No uses esta versión para guardar
 > secretos reales hasta cerrar el bloqueo, backup y recuperación.
@@ -60,5 +60,6 @@ y las carpetas `features/*` se crearán cuando su fase los necesite.
 
 Consulta [`docs/FASE-0.md`](./docs/FASE-0.md), [`docs/FASE-1.md`](./docs/FASE-1.md),
 [`docs/FASE-2.md`](./docs/FASE-2.md), [`docs/FASE-3.md`](./docs/FASE-3.md),
-[`docs/FASE-4.md`](./docs/FASE-4.md) y [`docs/FASE-5.md`](./docs/FASE-5.md)
+[`docs/FASE-4.md`](./docs/FASE-4.md), [`docs/FASE-5.md`](./docs/FASE-5.md) y
+[`docs/FASE-6.md`](./docs/FASE-6.md)
 para el estado y resultados reales de pruebas.
