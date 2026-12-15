@@ -3,10 +3,10 @@
 Gestor de contraseñas de escritorio, **local y offline**. Windows 10/11 y Linux.
 La fuente de verdad del proyecto es [`PRETORIAN_SPEC.md`](./PRETORIAN_SPEC.md).
 
-> **Estado: Fase 4 (interfaz funcional, validación local).** La interfaz ya
-> conecta creación/desbloqueo, CRUD, búsqueda, favoritos, generador y ajustes
-> con el backend cifrado. La aceptación en Windows y Linux sigue pendiente;
-> no uses esta versión para guardar secretos reales.
+> **Estado: Fase 5 implementada localmente y pendiente de aceptación E2E.** La Fase 4 está implementada y
+> validada localmente. Los asuntos operativos y de recuperación están listados
+> en [`docs/FASE-5.md`](./docs/FASE-5.md). No uses esta versión para guardar
+> secretos reales hasta cerrar el bloqueo, backup y recuperación.
 > Los parámetros Argon2id siguen provisionales. Detalles en
 > [`docs/FASE-2.md`](./docs/FASE-2.md).
 
@@ -59,6 +59,6 @@ y las carpetas `features/*` se crearán cuando su fase los necesite.
   en el frontend.
 
 Consulta [`docs/FASE-0.md`](./docs/FASE-0.md), [`docs/FASE-1.md`](./docs/FASE-1.md),
-[`docs/FASE-2.md`](./docs/FASE-2.md), [`docs/FASE-3.md`](./docs/FASE-3.md) y
-[`docs/FASE-4.md`](./docs/FASE-4.md)
+[`docs/FASE-2.md`](./docs/FASE-2.md), [`docs/FASE-3.md`](./docs/FASE-3.md),
+[`docs/FASE-4.md`](./docs/FASE-4.md) y [`docs/FASE-5.md`](./docs/FASE-5.md)
 para el estado y resultados reales de pruebas.

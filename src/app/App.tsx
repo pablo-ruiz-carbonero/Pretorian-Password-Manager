@@ -1,6 +1,10 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { clear, readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
+  backupVault,
   changeVaultPassword,
+  createRecoveryKey,
   createCredential,
   createVault,
   deleteCredential,
@@ -8,6 +12,8 @@ import {
   getCredential,
   listCredentials,
   lockVault,
+  recoverVault,
+  restoreVault,
   unlockVault,
   updateCredential,
   type Credential,
@@ -18,7 +24,7 @@ import {
 
 type Screen = "welcome" | "vault";
 type Section = "credentials" | "generator" | "settings";
-type VaultMode = "create" | "unlock";
+type VaultMode = "create" | "unlock" | "recover";
 
 const EMPTY_FORM: CredentialInput = {
   title: "",
@@ -82,6 +88,9 @@ export function App() {
   const [generatedPassword, setGeneratedPassword] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [recoveryCode, setRecoveryCode] = useState("");
+  const [recoveryGenerated, setRecoveryGenerated] = useState("");
+  const [inactivityMinutes, setInactivityMinutes] = useState(15);
 
   const categories = useMemo(
     () =>
@@ -121,7 +130,7 @@ export function App() {
   async function handleVaultSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     clearFeedback();
-    if ([...masterPassword].length < 12) {
+    if (vaultMode !== "recover" && [...masterPassword].length < 12) {
       setError("La contraseña maestra debe tener al menos 12 caracteres.");
       return;
     }
@@ -129,8 +138,10 @@ export function App() {
     try {
       if (vaultMode === "create") {
         await createVault(vaultPath.trim(), masterPassword);
-      } else {
+      } else if (vaultMode === "unlock") {
         await unlockVault(vaultPath.trim(), masterPassword);
+      } else {
+        await recoverVault(vaultPath.trim(), recoveryCode.trim().toUpperCase());
       }
       setMasterPassword("");
       setScreen("vault");
@@ -149,7 +160,7 @@ export function App() {
     setForm({ ...EMPTY_FORM });
   }
 
-  async function handleLock() {
+  const handleLock = useCallback(async () => {
     clearFeedback();
     setBusy(true);
     try {
@@ -167,6 +178,7 @@ export function App() {
       setFavoritesOnly(false);
       setSection("credentials");
       setMasterPassword("");
+      setRecoveryCode("");
       setScreen("welcome");
       setNotice("Bóveda bloqueada.");
     } catch (operationError) {
@@ -174,7 +186,32 @@ export function App() {
     } finally {
       setBusy(false);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    if (screen !== "vault") return;
+    let timeout: number;
+    const reset = () => {
+      window.clearTimeout(timeout);
+      timeout = window.setTimeout(() => {
+        void handleLock();
+      }, inactivityMinutes * 60_000);
+    };
+    const onVisibility = () => {
+      if (document.hidden) void handleLock();
+      else reset();
+    };
+    reset();
+    document.addEventListener("pointerdown", reset);
+    document.addEventListener("keydown", reset);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearTimeout(timeout);
+      document.removeEventListener("pointerdown", reset);
+      document.removeEventListener("keydown", reset);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [handleLock, screen, inactivityMinutes]);
 
   function openNewCredential() {
     clearFeedback();
@@ -310,12 +347,74 @@ export function App() {
   async function copyToClipboard(value: string, label: string) {
     clearFeedback();
     try {
-      await navigator.clipboard.writeText(value);
-      setNotice(
-        `${label} copiado. El sistema operativo puede conservar un historial del portapapeles.`,
-      );
+      await writeText(value);
+      window.setTimeout(() => {
+        void (async () => {
+          try {
+            if ((await readText()) === value) await clear();
+          } catch {
+            // No borrar si el sistema no permite comprobar el contenido actual.
+          }
+        })();
+      }, 30_000);
+      setNotice(`${label} copiado. Se limpiará después de 30 segundos si el contenido no cambió.`);
     } catch {
       setError("No se pudo acceder al portapapeles. Comprueba los permisos del sistema.");
+    }
+  }
+
+  async function handleCreateRecovery() {
+    clearFeedback();
+    setBusy(true);
+    try {
+      setRecoveryGenerated(await createRecoveryKey());
+      setNotice("Clave de recuperación creada. Guárdala fuera de este equipo.");
+    } catch (operationError) {
+      setError(messageFrom(operationError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleBackup() {
+    clearFeedback();
+    try {
+      const destination = await save({
+        filters: [{ name: "Backup Pretorian", extensions: ["vault"] }],
+        defaultPath: "pretorian-backup.vault",
+      });
+      if (typeof destination !== "string") return;
+      setBusy(true);
+      await backupVault(destination);
+      setNotice("Backup cifrado creado correctamente.");
+    } catch (operationError) {
+      setError(messageFrom(operationError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRestore() {
+    clearFeedback();
+    try {
+      const source = await open({
+        filters: [{ name: "Backup Pretorian", extensions: ["vault"] }],
+        multiple: false,
+        directory: false,
+      });
+      if (typeof source !== "string") return;
+      const destination = await save({
+        filters: [{ name: "Bóveda Pretorian", extensions: ["vault"] }],
+        defaultPath: "pretorian-restored.vault",
+      });
+      if (typeof destination !== "string") return;
+      setBusy(true);
+      await restoreVault(source, destination);
+      setNotice("Backup restaurado correctamente. Bloquea y abre la bóveda restaurada.");
+    } catch (operationError) {
+      setError(messageFrom(operationError));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -336,6 +435,19 @@ export function App() {
       setError(messageFrom(operationError));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function chooseVaultPath() {
+    try {
+      const selected = await open({
+        filters: [{ name: "Bóveda Pretorian", extensions: ["vault"] }],
+        multiple: false,
+        directory: false,
+      });
+      if (typeof selected === "string") setVaultPath(selected);
+    } catch {
+      setError("No se pudo abrir el selector de archivos.");
     }
   }
 
@@ -380,41 +492,75 @@ export function App() {
             >
               Abrir existente
             </button>
+            <button
+              type="button"
+              className={vaultMode === "recover" ? "selected" : ""}
+              onClick={() => {
+                clearFeedback();
+                setVaultMode("recover");
+              }}
+            >
+              Recuperar
+            </button>
           </div>
 
           <form className="form-stack" onSubmit={handleVaultSubmit}>
             <label>
               Archivo de bóveda
-              <input
-                autoComplete="off"
-                required
-                value={vaultPath}
-                onChange={(event) => setVaultPath(event.target.value)}
-                placeholder="Ej.: /home/usuario/pretorian.vault"
-                aria-describedby="vault-path-help"
-              />
+              <div className="path-input-row">
+                <input
+                  autoComplete="off"
+                  required
+                  value={vaultPath}
+                  onChange={(event) => setVaultPath(event.target.value)}
+                  placeholder="Ej.: /home/usuario/pretorian.vault"
+                  aria-describedby="vault-path-help"
+                />
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => void chooseVaultPath()}
+                >
+                  Elegir
+                </button>
+              </div>
             </label>
             <p className="field-hint" id="vault-path-help">
               Indica la ruta completa de un archivo .vault.
             </p>
-            <label>
-              Contraseña maestra
-              <input
-                autoComplete="new-password"
-                required
-                minLength={12}
-                type="password"
-                value={masterPassword}
-                onChange={(event) => setMasterPassword(event.target.value)}
-                placeholder="Mínimo 12 caracteres"
-              />
-            </label>
+            {vaultMode === "recover" ? (
+              <label>
+                Clave de recuperación
+                <input
+                  autoComplete="off"
+                  required
+                  value={recoveryCode}
+                  onChange={(event) => setRecoveryCode(event.target.value)}
+                  placeholder="52 caracteres A-Z o 2-7"
+                />
+              </label>
+            ) : (
+              <label>
+                Contraseña maestra
+                <input
+                  autoComplete="new-password"
+                  required
+                  minLength={12}
+                  type="password"
+                  value={masterPassword}
+                  onChange={(event) => setMasterPassword(event.target.value)}
+                  placeholder="Mínimo 12 caracteres"
+                />
+              </label>
+            )}
             <button className="button button-primary button-wide" type="submit" disabled={busy}>
               {busy
                 ? "Un momento…"
                 : vaultMode === "create"
                   ? "Crear bóveda segura"
-                  : "Desbloquear bóveda"}
+                  : vaultMode === "unlock"
+                    ? "Desbloquear bóveda"
+                    : "Recuperar bóveda"}
             </button>
           </form>
 
@@ -782,6 +928,77 @@ export function App() {
                   Actualizar contraseña
                 </button>
               </form>
+              <div className="settings-section">
+                <h2>Bloqueo automático</h2>
+                <label className="range-label">
+                  <span>
+                    Bloquear tras <strong>{inactivityMinutes} minutos</strong>
+                  </span>
+                  <input
+                    type="range"
+                    min="1"
+                    max="60"
+                    value={inactivityMinutes}
+                    onChange={(event) => setInactivityMinutes(Number(event.target.value))}
+                  />
+                </label>
+              </div>
+              <div className="settings-section">
+                <h2>Backup y restauración</h2>
+                <p className="section-description">
+                  El backup conserva el archivo cifrado y su envoltorio de claves.
+                </p>
+                <div className="settings-actions">
+                  <button
+                    className="button button-secondary"
+                    type="button"
+                    onClick={() => void handleBackup()}
+                    disabled={busy}
+                  >
+                    Crear backup cifrado
+                  </button>
+                  <button
+                    className="button button-secondary"
+                    type="button"
+                    onClick={() => void handleRestore()}
+                    disabled={busy}
+                  >
+                    Restaurar backup
+                  </button>
+                </div>
+              </div>
+              <div className="settings-section">
+                <h2>Recuperación independiente</h2>
+                <p className="section-description">
+                  Genera una clave que protege una copia alternativa de la DEK. La clave se debe
+                  guardar fuera de este equipo.
+                </p>
+                <button
+                  className="button button-secondary"
+                  type="button"
+                  onClick={() => void handleCreateRecovery()}
+                  disabled={busy}
+                >
+                  Crear clave de recuperación
+                </button>
+                {recoveryGenerated && (
+                  <div className="generated-result">
+                    <label htmlFor="recovery-code">Clave de recuperación — guárdala ahora</label>
+                    <div className="generated-value-row">
+                      <input id="recovery-code" readOnly value={recoveryGenerated} />
+                      <button
+                        className="button button-secondary"
+                        type="button"
+                        onClick={() =>
+                          void copyToClipboard(recoveryGenerated, "Clave de recuperación")
+                        }
+                      >
+                        Copiar
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
               <div className="settings-note">
                 <strong>Almacenamiento cifrado</strong>
                 <span>

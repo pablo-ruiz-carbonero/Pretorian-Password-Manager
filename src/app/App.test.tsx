@@ -3,21 +3,32 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  open: vi.fn(),
+  save: vi.fn(),
+}));
+
 vi.mock("@/services/system", () => ({
+  backupVault: vi.fn(),
   changeVaultPassword: vi.fn(),
   createCredential: vi.fn(),
+  createRecoveryKey: vi.fn(),
   createVault: vi.fn(),
   deleteCredential: vi.fn(),
   generatePassword: vi.fn(),
   getCredential: vi.fn(),
   listCredentials: vi.fn(),
   lockVault: vi.fn(),
+  recoverVault: vi.fn(),
+  restoreVault: vi.fn(),
   unlockVault: vi.fn(),
   updateCredential: vi.fn(),
 }));
 
 import {
+  backupVault,
   createCredential,
+  createRecoveryKey,
   createVault,
   generatePassword,
   getCredential,
@@ -25,6 +36,7 @@ import {
   unlockVault,
   updateCredential,
 } from "@/services/system";
+import { save } from "@tauri-apps/plugin-dialog";
 
 const summary = {
   id: "0123456789abcdef0123456789abcdef",
@@ -56,6 +68,8 @@ describe("App (Fase 4)", () => {
     vi.mocked(updateCredential).mockResolvedValue({ ...summary, favorite: true });
     vi.mocked(getCredential).mockResolvedValue(detail);
     vi.mocked(generatePassword).mockResolvedValue("G3nerada-segura!");
+    vi.mocked(save).mockResolvedValue("/tmp/pretorian-backup.vault");
+    vi.mocked(createRecoveryKey).mockResolvedValue("A".repeat(52));
   });
 
   it("valida la longitud mínima antes de solicitar crear una bóveda", async () => {
@@ -187,5 +201,34 @@ describe("App (Fase 4)", () => {
     await user.click(await screen.findByRole("button", { name: "Generador" }));
     fireEvent.change(screen.getByRole("slider"), { target: { value: "32" } });
     expect(screen.getByText("32 caracteres")).toBeInTheDocument();
+  });
+
+  it("invoca el comando de backup con la ruta elegida", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(screen.getByLabelText("Archivo de bóveda"), "/tmp/prueba.vault");
+    await user.type(screen.getByLabelText("Contraseña maestra"), "clave maestra de prueba");
+    await user.click(screen.getByRole("button", { name: "Crear bóveda segura" }));
+    await user.click(await screen.findByRole("button", { name: "Ajustes" }));
+    await user.click(screen.getByRole("button", { name: "Crear backup cifrado" }));
+
+    await waitFor(() => {
+      expect(backupVault).toHaveBeenCalledWith("/tmp/pretorian-backup.vault");
+    });
+    expect(await screen.findByText("Backup cifrado creado correctamente.")).toBeInTheDocument();
+  });
+
+  it("genera la clave de recuperación sin invocar el comando de backup", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(screen.getByLabelText("Archivo de bóveda"), "/tmp/prueba.vault");
+    await user.type(screen.getByLabelText("Contraseña maestra"), "clave maestra de prueba");
+    await user.click(screen.getByRole("button", { name: "Crear bóveda segura" }));
+    await user.click(await screen.findByRole("button", { name: "Ajustes" }));
+    await user.click(screen.getByRole("button", { name: "Crear clave de recuperación" }));
+
+    expect(await screen.findByDisplayValue("A".repeat(52))).toBeInTheDocument();
+    expect(createRecoveryKey).toHaveBeenCalledOnce();
+    expect(backupVault).not.toHaveBeenCalled();
   });
 });

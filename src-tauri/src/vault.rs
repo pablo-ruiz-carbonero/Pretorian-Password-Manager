@@ -17,8 +17,9 @@ use crate::credentials::{self, Credential, CredentialError, CredentialInput, Cre
 use crate::crypto::{self, random::random_array, CryptoError, KdfParams, SecretKey, WrappedDek};
 
 const APPLICATION_ID: i32 = 0x5052_5456;
-const PREVIOUS_SCHEMA_VERSION: i32 = 1;
-const SCHEMA_VERSION: i32 = 2;
+const LEGACY_V1_SCHEMA_VERSION: i32 = 1;
+const PREVIOUS_SCHEMA_VERSION: i32 = 2;
+const SCHEMA_VERSION: i32 = 3;
 const PASSWORD_MIN_CHARS: usize = 12;
 const MAX_SQLITE_VALUE_BYTES: i32 = 2 * 1024 * 1024;
 
@@ -36,6 +37,7 @@ pub(crate) enum VaultError {
     Io,
     Cryptography,
     State,
+    NotConfigured,
 }
 
 impl std::fmt::Display for VaultError {
@@ -55,6 +57,7 @@ impl std::fmt::Display for VaultError {
             Self::Io => "no se pudo acceder al archivo de bóveda",
             Self::Cryptography => "falló una operación criptográfica",
             Self::State => "no se pudo acceder al estado de la bóveda",
+            Self::NotConfigured => "la bóveda no tiene una clave de recuperación configurada",
         };
         f.write_str(message)
     }
@@ -78,6 +81,63 @@ fn map_crypto(error: CryptoError) -> VaultError {
             VaultError::Cryptography
         }
     }
+}
+
+const RECOVERY_KEY_BYTES: usize = 32;
+const RECOVERY_CODE_CHARS: usize = 52;
+
+fn encode_recovery_code(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    let mut output = String::with_capacity(RECOVERY_CODE_CHARS);
+    let mut buffer = 0u32;
+    let mut bits = 0u32;
+    for byte in bytes {
+        buffer = (buffer << 8) | u32::from(*byte);
+        bits += 8;
+        while bits >= 5 {
+            bits -= 5;
+            output.push(ALPHABET[((buffer >> bits) & 31) as usize] as char);
+        }
+    }
+    if bits > 0 {
+        output.push(ALPHABET[((buffer << (5 - bits)) & 31) as usize] as char);
+    }
+    output
+}
+
+fn decode_recovery_code(code: &str) -> Result<[u8; RECOVERY_KEY_BYTES], VaultError> {
+    if code.len() != RECOVERY_CODE_CHARS
+        || !code
+            .bytes()
+            .all(|byte| byte.is_ascii_uppercase() || matches!(byte, b'2'..=b'7'))
+    {
+        return Err(VaultError::Authentication);
+    }
+    let mut bytes = [0u8; RECOVERY_KEY_BYTES];
+    let mut output = 0usize;
+    let mut buffer = 0u32;
+    let mut bits = 0u32;
+    for byte in code.bytes() {
+        let value = if byte.is_ascii_uppercase() {
+            u32::from(byte - b'A')
+        } else {
+            u32::from(byte - b'2' + 26)
+        };
+        buffer = (buffer << 5) | value;
+        bits += 5;
+        while bits >= 8 {
+            bits -= 8;
+            if output >= bytes.len() {
+                return Err(VaultError::Authentication);
+            }
+            bytes[output] = ((buffer >> bits) & 0xff) as u8;
+            output += 1;
+        }
+    }
+    if output != bytes.len() {
+        return Err(VaultError::Authentication);
+    }
+    Ok(bytes)
 }
 
 fn validate_password(password: &str) -> Result<(), VaultError> {
@@ -167,9 +227,21 @@ fn initialize_database(path: &Path, vault_id: &[u8; 16], wrapped: &[u8]) -> Resu
         (vault_id.as_slice(), wrapped),
     )?;
     create_credentials_table(&transaction)?;
+    create_recovery_table(&transaction)?;
     transaction.pragma_update(None, "application_id", APPLICATION_ID)?;
     transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     transaction.commit()?;
+    Ok(())
+}
+
+fn create_recovery_table(connection: &Connection) -> Result<(), VaultError> {
+    connection.execute_batch(
+        "CREATE TABLE recovery_metadata (
+             singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+             wrapped_dek BLOB NOT NULL
+         ) STRICT;
+         INSERT INTO recovery_metadata (singleton, wrapped_dek) VALUES (1, X'');",
+    )?;
     Ok(())
 }
 
@@ -227,7 +299,10 @@ fn validate_database(connection: &Connection) -> Result<i32, VaultError> {
     }
 
     let version: i32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    if version != PREVIOUS_SCHEMA_VERSION && version != SCHEMA_VERSION {
+    if version != LEGACY_V1_SCHEMA_VERSION
+        && version != PREVIOUS_SCHEMA_VERSION
+        && version != SCHEMA_VERSION
+    {
         return Err(VaultError::UnsupportedVersion);
     }
 
@@ -238,10 +313,12 @@ fn validate_database(connection: &Connection) -> Result<i32, VaultError> {
         let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
         rows.collect::<Result<Vec<_>, _>>()?
     };
-    let expected_objects = if version == PREVIOUS_SCHEMA_VERSION {
+    let expected_objects = if version == LEGACY_V1_SCHEMA_VERSION {
         &["vault_metadata"][..]
-    } else {
+    } else if version == PREVIOUS_SCHEMA_VERSION {
         &["credentials", "vault_metadata"][..]
+    } else {
+        &["credentials", "recovery_metadata", "vault_metadata"][..]
     };
     if objects.iter().map(String::as_str).collect::<Vec<_>>() != expected_objects {
         return Err(VaultError::InvalidFile);
@@ -250,7 +327,7 @@ fn validate_database(connection: &Connection) -> Result<i32, VaultError> {
     if table_columns(connection, "vault_metadata")? != ["singleton", "vault_id", "wrapped_dek"] {
         return Err(VaultError::InvalidFile);
     }
-    if version == SCHEMA_VERSION
+    if version != LEGACY_V1_SCHEMA_VERSION
         && table_columns(connection, "credentials")?
             != [
                 "id",
@@ -266,6 +343,11 @@ fn validate_database(connection: &Connection) -> Result<i32, VaultError> {
                 "updated_at",
                 "favorite",
             ]
+    {
+        return Err(VaultError::InvalidFile);
+    }
+    if version == SCHEMA_VERSION
+        && table_columns(connection, "recovery_metadata")? != ["singleton", "wrapped_dek"]
     {
         return Err(VaultError::InvalidFile);
     }
@@ -286,7 +368,7 @@ fn table_columns(connection: &Connection, table: &str) -> Result<Vec<String>, Va
 
 fn migrate_v1_to_v2(path: &Path, vault_id: &[u8; 16], wrapped: &[u8]) -> Result<(), VaultError> {
     let mut connection = open_database_for_write(path)?;
-    if validate_database(&connection)? != PREVIOUS_SCHEMA_VERSION {
+    if validate_database(&connection)? != LEGACY_V1_SCHEMA_VERSION {
         return Ok(());
     }
     let (disk_id, disk_wrapped) = read_metadata(&connection)?;
@@ -295,6 +377,22 @@ fn migrate_v1_to_v2(path: &Path, vault_id: &[u8; 16], wrapped: &[u8]) -> Result<
     }
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     create_credentials_table(&transaction)?;
+    transaction.pragma_update(None, "user_version", PREVIOUS_SCHEMA_VERSION)?;
+    transaction.commit()?;
+    Ok(())
+}
+
+fn migrate_v2_to_v3(path: &Path, vault_id: &[u8; 16], wrapped: &[u8]) -> Result<(), VaultError> {
+    let mut connection = open_database_for_write(path)?;
+    if validate_database(&connection)? != PREVIOUS_SCHEMA_VERSION {
+        return Ok(());
+    }
+    let (disk_id, disk_wrapped) = read_metadata(&connection)?;
+    if &disk_id != vault_id || disk_wrapped != wrapped {
+        return Err(VaultError::InvalidFile);
+    }
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    create_recovery_table(&transaction)?;
     transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     transaction.commit()?;
     Ok(())
@@ -316,6 +414,34 @@ fn read_metadata(connection: &Connection) -> Result<([u8; 16], Vec<u8>), VaultEr
             let vault_id = id.try_into().map_err(|_| VaultError::InvalidFile)?;
             Ok((vault_id, wrapped))
         })
+}
+
+fn read_recovery_metadata(connection: &Connection) -> Result<Vec<u8>, VaultError> {
+    let wrapped: Vec<u8> = connection.query_row(
+        "SELECT wrapped_dek FROM recovery_metadata WHERE singleton = 1",
+        [],
+        |row| row.get(0),
+    )?;
+    if wrapped.is_empty() {
+        return Err(VaultError::NotConfigured);
+    }
+    Ok(wrapped)
+}
+
+fn update_recovery_metadata(
+    connection: &mut Connection,
+    new_wrapped: &[u8],
+) -> Result<(), VaultError> {
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let changed = transaction.execute(
+        "UPDATE recovery_metadata SET wrapped_dek = ?1 WHERE singleton = 1",
+        [new_wrapped],
+    )?;
+    if changed != 1 {
+        return Err(VaultError::InvalidFile);
+    }
+    transaction.commit()?;
+    Ok(())
 }
 
 fn update_wrapped_dek(
@@ -392,8 +518,11 @@ impl Vault {
         let wrapped = WrappedDek::from_bytes(&bytes).map_err(map_crypto)?;
         let dek = crypto::vault_key::unlock(password.as_bytes(), &wrapped).map_err(map_crypto)?;
         drop(connection);
-        if version == PREVIOUS_SCHEMA_VERSION {
+        if version == LEGACY_V1_SCHEMA_VERSION {
             migrate_v1_to_v2(path, &vault_id, &bytes)?;
+        }
+        if validate_database(&open_database_for_write(path)?)? == PREVIOUS_SCHEMA_VERSION {
+            migrate_v2_to_v3(path, &vault_id, &bytes)?;
         }
 
         Ok(Self {
@@ -428,6 +557,77 @@ impl Vault {
         let mut connection = open_database_for_write(&self.path)?;
         update_wrapped_dek(&mut connection, &self.vault_id, &old_bytes, &new_bytes)?;
         self.wrapped = replacement;
+        Ok(())
+    }
+
+    pub(crate) fn create_recovery_key(&mut self) -> Result<String, VaultError> {
+        let key = random_array::<RECOVERY_KEY_BYTES>().map_err(map_crypto)?;
+        let code = encode_recovery_code(&key);
+        let wrapped = crypto::vault_key::wrap(&key, &self.dek, KdfParams::PROVISIONAL_DEFAULT)
+            .map_err(map_crypto)?;
+        let mut connection = open_database_for_write(&self.path)?;
+        update_recovery_metadata(&mut connection, &wrapped.to_bytes())?;
+        Ok(code)
+    }
+
+    pub(crate) fn recover(path: &Path, recovery_code: &str) -> Result<Self, VaultError> {
+        validate_path(path)?;
+        let key = decode_recovery_code(recovery_code)?;
+        let connection = open_database(path)?;
+        let version = validate_database(&connection)?;
+        let (vault_id, master_wrapped) = read_metadata(&connection)?;
+        if version == LEGACY_V1_SCHEMA_VERSION {
+            drop(connection);
+            migrate_v1_to_v2(path, &vault_id, &master_wrapped)?;
+            migrate_v2_to_v3(path, &vault_id, &master_wrapped)?;
+        } else if version == PREVIOUS_SCHEMA_VERSION {
+            drop(connection);
+            migrate_v2_to_v3(path, &vault_id, &master_wrapped)?;
+        }
+        let connection = open_database(path)?;
+        let recovery_wrapped = read_recovery_metadata(&connection)?;
+        let recovery_wrapped = WrappedDek::from_bytes(&recovery_wrapped).map_err(map_crypto)?;
+        let dek = crypto::vault_key::unlock(&key, &recovery_wrapped).map_err(map_crypto)?;
+        let master_wrapped = WrappedDek::from_bytes(&master_wrapped).map_err(map_crypto)?;
+        Ok(Self {
+            path: path.to_path_buf(),
+            vault_id,
+            dek,
+            wrapped: master_wrapped,
+        })
+    }
+
+    pub(crate) fn backup(&self, destination: &Path) -> Result<(), VaultError> {
+        validate_path(destination)?;
+        if destination.exists() {
+            return Err(VaultError::AlreadyExists);
+        }
+        let parent = parent_directory(destination)?;
+        let temporary = TemporaryFile::create(parent)?;
+        fs::copy(&self.path, &temporary.0).map_err(|_| VaultError::Io)?;
+        open_database(&temporary.0)?;
+        fs::hard_link(&temporary.0, destination).map_err(|error| {
+            if error.kind() == io::ErrorKind::AlreadyExists {
+                VaultError::AlreadyExists
+            } else {
+                VaultError::Io
+            }
+        })?;
+        Ok(())
+    }
+
+    pub(crate) fn restore(source: &Path, destination: &Path) -> Result<(), VaultError> {
+        validate_path(source)?;
+        validate_path(destination)?;
+        if destination.exists() {
+            return Err(VaultError::AlreadyExists);
+        }
+        open_database(source)?;
+        let parent = parent_directory(destination)?;
+        let temporary = TemporaryFile::create(parent)?;
+        fs::copy(source, &temporary.0).map_err(|_| VaultError::Io)?;
+        open_database(&temporary.0)?;
+        fs::hard_link(&temporary.0, destination).map_err(|_| VaultError::Io)?;
         Ok(())
     }
 
@@ -954,6 +1154,54 @@ mod tests {
     }
 
     #[test]
+    fn recovery_independiente_recupera_la_dek_y_rechaza_clave_incorrecta() {
+        let directory = TestDirectory::new();
+        let path = directory.vault_path();
+        let mut vault = create_vault(&path, PASSWORD).unwrap();
+        let code = vault.create_recovery_key().unwrap();
+        assert_eq!(code.len(), RECOVERY_CODE_CHARS);
+
+        let mut wrong = code.clone();
+        let replacement = if wrong.starts_with('A') { 'B' } else { 'A' };
+        wrong.replace_range(0..1, &replacement.to_string());
+        assert_eq!(
+            error(Vault::recover(&path, &wrong)),
+            VaultError::Authentication
+        );
+
+        let recovered = Vault::recover(&path, &code).unwrap();
+        assert_eq!(recovered.vault_id, vault.vault_id);
+        assert_eq!(recovered.dek.expose(), vault.dek.expose());
+    }
+
+    #[test]
+    fn backup_y_restauracion_conservan_credenciales_cifradas() {
+        let directory = TestDirectory::new();
+        let source = directory.vault_path();
+        let backup = directory.0.join("backup.vault");
+        let restored = directory.0.join("restored.vault");
+        let vault = create_vault(&source, PASSWORD).unwrap();
+        let input = CredentialInput {
+            title: "Correo".to_owned(),
+            service: "mail.example".to_owned(),
+            username: "usuario@example.test".to_owned(),
+            password: "secreto-backup".to_owned(),
+            url: "https://mail.example".to_owned(),
+            notes: "nota privada".to_owned(),
+            category: Some("personal".to_owned()),
+            tags: vec!["correo".to_owned()],
+            favorite: true,
+        };
+        let created = vault.create_credential(input).unwrap();
+        vault.backup(&backup).unwrap();
+
+        Vault::restore(&backup, &restored).unwrap();
+        let reopened = unlock_vault(&restored, PASSWORD).unwrap();
+        let fetched = reopened.get_credential(&created.id).unwrap();
+        assert_eq!(fetched.password, "secreto-backup");
+    }
+
+    #[test]
     fn migra_v1_solo_despues_de_autenticar_y_conserva_el_envoltorio() {
         let directory = TestDirectory::new();
         let path = directory.vault_path();
@@ -964,7 +1212,9 @@ mod tests {
 
         let connection = Connection::open(&path).unwrap();
         connection
-            .execute_batch("DROP TABLE credentials; PRAGMA user_version = 1;")
+            .execute_batch(
+                "DROP TABLE credentials; DROP TABLE recovery_metadata; PRAGMA user_version = 1;",
+            )
             .unwrap();
         drop(connection);
 
@@ -976,7 +1226,7 @@ mod tests {
         let version: i32 = connection
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, PREVIOUS_SCHEMA_VERSION);
+        assert_eq!(version, LEGACY_V1_SCHEMA_VERSION);
         drop(connection);
 
         let unlocked = unlock_vault(&path, PASSWORD).unwrap();

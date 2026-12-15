@@ -20,6 +20,22 @@ Los listados y las respuestas de creación/edición usan resúmenes sin contrase
 - Los parámetros Argon2id siguen provisionales hasta medirlos en equipos objetivo.
 - La aceptación visual/funcional en Windows y Linux sigue pendiente; las pruebas locales de componentes no sustituyen esa verificación.
 
+## Inventario trasladado a Fases posteriores
+
+Los siguientes asuntos quedan registrados para que no se pierdan:
+
+- [ ] Añadir bloqueo automático por inactividad y configuración de timeout (Fase 5).
+- [ ] Integrar bloqueo con suspensión y bloqueo de sesión de Windows/Linux, según APIs disponibles (Fase 5).
+- [ ] Limpiar el portapapeles con protección contra sobrescribir contenido cambiado posteriormente (Fase 5).
+- [ ] Implementar backup cifrado, restauración y pruebas de manipulación/contraseña incorrecta (Fase 5).
+- [ ] Diseñar e implementar la clave de recuperación independiente, sin copiar el secreto útil dentro de la bóveda (Fase 5).
+- [ ] Medir Argon2id en hardware Windows/Linux objetivo y fijar parámetros definitivos (Fase 5/6).
+- [ ] Revisar copias temporales en memoria, swap, hibernación y volcados (Fase 5/6).
+- [ ] Añadir selector nativo de archivos para bóvedas y archivos de backup (Fase 5).
+- [ ] Resolver la aceptación visual/funcional E2E en Windows y Linux (Fase 6/7).
+- [ ] Definir distribuciones Linux concretas, E2E Tauri y estrategia de automatización (Fases 6/7).
+- [ ] Definir política de actualizaciones y migraciones definitivas de bóveda (Fases 6/7).
+
 ## Validación local
 
 Los tests de interfaz cubren validación de contraseña maestra, creación y apertura de bóveda, errores visibles, creación/listado sin exponer la contraseña, detalle con revelado explícito, búsqueda, favoritos y generación.

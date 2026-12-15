@@ -52,6 +52,22 @@ export function lockVault(): Promise<void> {
   return invoke("vault_lock");
 }
 
+export function createRecoveryKey(): Promise<string> {
+  return invoke("vault_recovery_create");
+}
+
+export function recoverVault(path: string, recoveryCode: string): Promise<void> {
+  return invoke("vault_recover", { path, recoveryCode });
+}
+
+export function backupVault(destination: string): Promise<void> {
+  return invoke("vault_backup", { destination });
+}
+
+export function restoreVault(source: string, destination: string): Promise<void> {
+  return invoke("vault_restore", { source, destination });
+}
+
 export function changeVaultPassword(currentPassword: string, newPassword: string): Promise<void> {
   return invoke("vault_change_password", { currentPassword, newPassword });
 }

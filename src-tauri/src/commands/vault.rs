@@ -73,6 +73,50 @@ pub fn vault_change_password(
 }
 
 #[tauri::command]
+pub fn vault_recovery_create(state: State<'_, VaultState>) -> Result<String, String> {
+    let mut active = lock_state(&state).map_err(|error| error.to_string())?;
+    let vault = active
+        .as_mut()
+        .ok_or_else(|| VaultError::NotUnlocked.to_string())?;
+    vault
+        .create_recovery_key()
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn vault_recover(
+    state: State<'_, VaultState>,
+    path: String,
+    recovery_code: String,
+) -> Result<(), String> {
+    let mut active = lock_state(&state).map_err(|error| error.to_string())?;
+    if active.is_some() {
+        return Err(VaultError::AlreadyUnlocked.to_string());
+    }
+    *active = Some(
+        Vault::recover(&PathBuf::from(path), &recovery_code).map_err(|error| error.to_string())?,
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub fn vault_backup(state: State<'_, VaultState>, destination: String) -> Result<(), String> {
+    let active = lock_state(&state).map_err(|error| error.to_string())?;
+    let vault = active
+        .as_ref()
+        .ok_or_else(|| VaultError::NotUnlocked.to_string())?;
+    vault
+        .backup(&PathBuf::from(destination))
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn vault_restore(source: String, destination: String) -> Result<(), String> {
+    Vault::restore(&PathBuf::from(source), &PathBuf::from(destination))
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn credential_create(
     state: State<'_, VaultState>,
     input: CredentialInput,
