@@ -1,0 +1,13 @@
+/* Controles propios de la pantalla generadora de contraseñas. */
+
+.generator-panel {
+  max-width: 660px;
+}
+
+/* Agrupa las opciones y la acción de generar como un único formulario. */
+.generator-form {
+  display: flex;
+  flex-direction: column;
+  gap: 25px;
+  margin-top: 28px;
+}

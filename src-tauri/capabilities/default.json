@@ -11,6 +11,7 @@
     "allow-vault-change-password",
     "allow-vault-recovery-create",
     "allow-vault-recover",
+    "allow-vault-validate-file",
     "allow-vault-backup",
     "allow-vault-restore",
     "allow-credential-create",
@@ -21,6 +22,8 @@
     "allow-password-generate",
     "dialog:allow-open",
     "dialog:allow-save",
+    "core:path:allow-join",
+    "core:path:allow-resolve-directory",
     "clipboard-manager:allow-write-text",
     "clipboard-manager:allow-read-text",
     "clipboard-manager:allow-clear"

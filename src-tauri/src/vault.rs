@@ -154,7 +154,8 @@ fn validate_password(password: &str) -> Result<(), VaultError> {
 fn validate_path(path: &Path) -> Result<(), VaultError> {
     if path
         .extension()
-        .is_some_and(|extension| extension == "vault")
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("vault"))
         && path.file_name().is_some()
     {
         Ok(())
@@ -484,6 +485,12 @@ pub(crate) struct Vault {
 }
 
 impl Vault {
+    pub(crate) fn validate_file(path: &Path) -> Result<(), VaultError> {
+        validate_path(path)?;
+        let _connection = open_database(path)?;
+        Ok(())
+    }
+
     pub(crate) fn create(path: &Path, password: Zeroizing<String>) -> Result<Self, VaultError> {
         validate_path(path)?;
         validate_password(&password)?;
@@ -923,6 +930,23 @@ mod tests {
         assert_eq!(
             error(create_vault(&directory.0.join("vault.db"), PASSWORD)),
             VaultError::InvalidPath
+        );
+        assert_eq!(validate_path(&directory.0.join("vault.VAULT")), Ok(()));
+    }
+
+    #[test]
+    fn valida_la_estructura_de_un_archivo_antes_de_la_recuperacion() {
+        let directory = TestDirectory::new();
+        let path = directory.vault_path();
+        drop(create_vault(&path, PASSWORD).expect("crear bóveda de prueba"));
+
+        assert_eq!(Vault::validate_file(&path), Ok(()));
+
+        let invalid_path = directory.0.join("not-a-vault.vault");
+        fs::write(&invalid_path, b"not a Pretorian vault").expect("escribir archivo de prueba");
+        assert_eq!(
+            Vault::validate_file(&invalid_path),
+            Err(VaultError::Database)
         );
     }
 

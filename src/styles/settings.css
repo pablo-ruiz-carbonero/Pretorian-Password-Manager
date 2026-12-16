@@ -1,0 +1,47 @@
+/* Ajustes de seguridad, bloqueo, backups y recuperación. */
+
+.settings-form {
+  max-width: 440px;
+  margin-top: 28px;
+}
+
+/* Agrupa ajustes independientes: bloqueo, copias de seguridad y recuperación. */
+.settings-note {
+  display: flex;
+  max-width: 520px;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 34px;
+  padding: 15px;
+  border: 1px solid #30352c;
+  border-radius: 9px;
+  background: #151813;
+  font-size: 11px;
+}
+
+.settings-note strong {
+  color: #dce0d4;
+  font-weight: 600;
+}
+
+.settings-note span {
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.settings-section {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+
+.settings-section h2 {
+  margin: 0 0 14px;
+  font-size: 18px;
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}

@@ -13,6 +13,11 @@ pub struct VaultState {
     active: Mutex<Option<Vault>>,
 }
 
+#[tauri::command]
+pub fn vault_validate_file(path: String) -> Result<(), String> {
+    Vault::validate_file(&PathBuf::from(path)).map_err(|error| error.to_string())
+}
+
 fn lock_state(state: &VaultState) -> Result<std::sync::MutexGuard<'_, Option<Vault>>, VaultError> {
     state.active.lock().map_err(|_| VaultError::State)
 }

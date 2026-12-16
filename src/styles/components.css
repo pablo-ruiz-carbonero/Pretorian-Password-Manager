@@ -1,0 +1,329 @@
+/* Estilos de controles, formularios y componentes reutilizados entre pantallas. */
+
+.brand-lockup {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.brand-lockup::before {
+  content: "";
+  position: absolute;
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--accent) 80%, transparent) 0%,
+    color-mix(in srgb, var(--primary) 15%, transparent) 45%,
+    transparent 75%
+  );
+
+  filter: blur(18px);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.brand-lockup img {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  z-index: 1;
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.15em;
+}
+
+.field-hint-guide {
+  margin: 0;
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.field-hint-guide:hover {
+  color: var(--accent-strong);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+/* Las etiquetas y entradas apiladas comparten espaciado y apariencia. */
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.form-stack label,
+.editor-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #d9dbd4;
+  font-size: 12px;
+  font-weight: 560;
+}
+
+.form-stack input,
+.editor-form input,
+.editor-form textarea,
+.generated-value-row input {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #10120f;
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.form-stack input::placeholder,
+.editor-form input::placeholder {
+  color: #656960;
+}
+
+.field-hint {
+  margin: -9px 0 0;
+  color: var(--subtle);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* Las acciones principales, secundarias y destructivas comparten una base. */
+.button {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    transform 120ms ease;
+}
+
+.button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.button-primary {
+  background: var(--accent);
+  color: #18200d;
+}
+
+.button-primary:hover:not(:disabled) {
+  background: var(--accent-strong);
+  transform: translateY(-1px);
+}
+
+.button-secondary,
+.button-filter {
+  border-color: var(--border);
+  background: var(--surface-raised);
+  color: #d8dad3;
+}
+
+.button-secondary:hover:not(:disabled),
+.button-filter:hover:not(:disabled) {
+  border-color: #444a3f;
+  background: var(--surface-hover);
+}
+
+.button-filter.selected {
+  border-color: rgb(196 238 118 / 35%);
+  background: rgb(196 238 118 / 9%);
+  color: var(--accent);
+}
+
+.button-danger {
+  border-color: rgb(239 138 130 / 25%);
+  background: rgb(239 138 130 / 8%);
+  color: var(--danger);
+}
+
+.button-wide {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 5px;
+}
+
+.security-note {
+  display: flex;
+  gap: 9px;
+  margin-top: 24px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.security-note span:first-child {
+  color: var(--accent);
+  font-size: 9px;
+}
+
+/* Mensajes de éxito y error dentro de la pantalla. */
+.feedback {
+  margin: 16px 0 0;
+  padding: 11px 13px;
+  border: 1px solid;
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.error-feedback {
+  border-color: rgb(239 138 130 / 28%);
+  background: rgb(239 138 130 / 8%);
+  color: #f1aaa4;
+}
+
+.notice-feedback {
+  border-color: rgb(196 238 118 / 25%);
+  background: rgb(196 238 118 / 7%);
+  color: #d1e9a5;
+}
+
+.button-filter {
+  min-height: 39px;
+}
+
+/* Elementos visuales reutilizados en tarjetas y diálogos. */
+.credential-avatar {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  border: 1px solid rgb(196 238 118 / 18%);
+  border-radius: 11px;
+  background: rgb(196 238 118 / 9%);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+  place-items: center;
+}
+
+.credential-avatar.large {
+  width: 48px;
+  height: 48px;
+  font-size: 15px;
+}
+
+.icon-button {
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #767a70;
+  cursor: pointer;
+  font-size: 16px;
+  place-items: center;
+}
+
+.icon-button:hover {
+  border-color: var(--border);
+  background: var(--surface-hover);
+}
+
+.icon-button.favorite.active {
+  color: var(--accent);
+}
+
+/* Paneles y controles reutilizados: rangos, casillas y secretos generados. */
+.content-panel {
+  max-width: 760px;
+  padding: 30px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: linear-gradient(145deg, #191c18, #151714);
+}
+
+.range-label {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: #d9dbd4;
+  font-size: 12px;
+}
+
+.range-label > span {
+  display: flex;
+  justify-content: space-between;
+}
+
+.range-label strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.range-label input {
+  accent-color: var(--accent);
+}
+
+.option-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.checkbox-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #c4c7bd;
+  font-size: 11px;
+}
+
+.checkbox-option input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+}
+
+.generated-result {
+  margin-top: 27px;
+  padding: 16px;
+  border: 1px solid #343a2e;
+  border-radius: 10px;
+  background: #141713;
+}
+
+.generated-result > label {
+  display: block;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.generated-value-row {
+  display: flex;
+  gap: 8px;
+}
+
+.generated-value-row input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.04em;
+}
+
+.editor-form textarea {
+  min-height: 74px;
+  padding: 10px 12px;
+  resize: vertical;
+}

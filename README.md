@@ -38,7 +38,11 @@ Consulta la [guía detallada de instalación](./docs/INSTALACION.md) para descar
 
 ```text
 src/                 Frontend React/TS (sin criptografía ni acceso a la base de datos)
-  app/               Componente raíz
+  app/App.tsx        Coordina estado y operaciones de la interfaz
+  app/screens/       Pantallas de bienvenida, credenciales, generador y ajustes
+  app/components/    Navegación, feedback y diálogos reutilizables
+  app/utils.ts       Formato y presentación de datos
+styles/              Estilos globales y hojas CSS separadas por pantalla
   services/          Único punto de contacto con comandos Tauri
 src-tauri/           Backend Rust
   src/commands/      Comandos explícitos expuestos al frontend

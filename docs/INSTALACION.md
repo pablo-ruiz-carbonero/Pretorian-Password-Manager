@@ -205,13 +205,17 @@ En algunos escritorios también puedes integrar la AppImage con un lanzador medi
 
 ## 5. Crear bóveda por primera vez
 
-1. Selecciona **Crear bóveda**.
-2. Usa el botón **Elegir** para seleccionar o escribir una ruta `.vault`.
-3. Introduce una contraseña maestra de al menos 12 caracteres.
-4. Confirma la creación.
-5. Guarda la ruta en un lugar seguro; el archivo no contiene la contraseña maestra en claro.
+Al iniciar Pretorian, la opción seleccionada es **Abrir existente**. Para empezar desde cero:
+
+1. Selecciona **Crear bóveda**. Si quieres instrucciones, abre **Ver guía paso a paso**.
+2. La ubicación inicial es la carpeta Documentos del sistema. Puedes dejarla o pulsar **Elegir carpeta**; Pretorian creará allí `pretorian.vault`.
+3. Introduce una contraseña maestra de al menos 12 caracteres. Pretorian no puede recuperarla; guárdala en un lugar seguro.
+4. Confirma la creación para entrar en la aplicación.
+5. Cuando vuelvas a abrir Pretorian, elige **Abrir existente**, selecciona el archivo `pretorian.vault` y escribe tu contraseña maestra.
 
 La contraseña maestra no puede recuperarse por sí sola. Antes de guardar secretos reales, crea una clave de recuperación y guárdala fuera del equipo.
+
+Al seleccionar **Recuperar**, primero elige el archivo `.vault`. Pretorian comprueba que sea una bóveda reconocible y solo entonces muestra el campo para introducir la clave de recuperación.
 
 ## 6. Backup y recuperación
 

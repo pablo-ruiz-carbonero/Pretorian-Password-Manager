@@ -3,9 +3,18 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 
+vi.mock("@tauri-apps/api/core", () => ({
+  isTauri: vi.fn(() => true),
+}));
+
 vi.mock("@tauri-apps/plugin-dialog", () => ({
   open: vi.fn(),
   save: vi.fn(),
+}));
+
+vi.mock("@tauri-apps/api/path", () => ({
+  documentDir: vi.fn().mockResolvedValue("/home/test/Documents"),
+  join: vi.fn(async (...parts: string[]) => parts.join("/")),
 }));
 
 vi.mock("@/services/system", () => ({
@@ -23,6 +32,7 @@ vi.mock("@/services/system", () => ({
   restoreVault: vi.fn(),
   unlockVault: vi.fn(),
   updateCredential: vi.fn(),
+  validateVaultFile: vi.fn(),
 }));
 
 import {
@@ -33,10 +43,14 @@ import {
   generatePassword,
   getCredential,
   listCredentials,
+  recoverVault,
   unlockVault,
   updateCredential,
+  validateVaultFile,
 } from "@/services/system";
-import { save } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { documentDir } from "@tauri-apps/api/path";
+import { isTauri } from "@tauri-apps/api/core";
 
 const summary = {
   id: "0123456789abcdef0123456789abcdef",
@@ -62,20 +76,122 @@ describe("App (Fase 4)", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(isTauri).mockReturnValue(true);
+    vi.mocked(open).mockResolvedValue(null);
     vi.mocked(listCredentials).mockResolvedValue([]);
     vi.mocked(createVault).mockResolvedValue();
+    vi.mocked(recoverVault).mockResolvedValue();
     vi.mocked(createCredential).mockResolvedValue(summary);
     vi.mocked(updateCredential).mockResolvedValue({ ...summary, favorite: true });
     vi.mocked(getCredential).mockResolvedValue(detail);
     vi.mocked(generatePassword).mockResolvedValue("G3nerada-segura!");
     vi.mocked(save).mockResolvedValue("/tmp/pretorian-backup.vault");
     vi.mocked(createRecoveryKey).mockResolvedValue("A".repeat(52));
+    vi.mocked(validateVaultFile).mockResolvedValue();
+  });
+
+  async function startCreateMode(user: ReturnType<typeof userEvent.setup>) {
+    vi.mocked(open).mockResolvedValueOnce("/tmp");
+    await user.click(screen.getByRole("button", { name: /^Crear bóveda$/ }));
+    await user.click(screen.getByRole("button", { name: "Elegir carpeta" }));
+    expect(await screen.findByDisplayValue("/tmp/pretorian.vault")).toBeInTheDocument();
+  }
+
+  it("muestra abrir una bóveda como opción inicial", () => {
+    render(<App />);
+    expect(screen.getByLabelText("Archivo de bóveda")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Contraseña maestra")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /ver guía paso a paso/i })).not.toBeInTheDocument();
+  });
+
+  it("explica que la app necesita Tauri cuando se abre en un navegador", () => {
+    vi.mocked(isTauri).mockReturnValue(false);
+
+    render(<App />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Pretorian debe ejecutarse como aplicación de escritorio. Iníciala con «npm run tauri dev».",
+    );
+    expect(documentDir).not.toHaveBeenCalled();
+  });
+
+  it("mantiene la ruta de creación como solo lectura y solo permite elegir carpeta", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: /^Crear bóveda$/ }));
+    expect(screen.getByLabelText("Ubicación de la nueva bóveda")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Ubicación de la nueva bóveda")).toHaveValue(
+      "/home/test/Documents/pretorian.vault",
+    );
+  });
+
+  it("muestra una guía opcional al entrar en crear bóveda", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: /^Crear bóveda$/ }));
+    await user.click(screen.getByRole("button", { name: /ver guía paso a paso/i }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Elige dónde guardar la bóveda");
+    await user.click(screen.getByRole("button", { name: "Siguiente" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Crea una contraseña maestra segura");
+    expect(screen.getByRole("dialog")).toHaveTextContent("no puede recuperar esta contraseña");
+  });
+
+  it("permite elegir una carpeta para crear la bóveda en Documentos u otra ubicación", async () => {
+    const user = userEvent.setup();
+    vi.mocked(open).mockResolvedValueOnce("/mnt/Disco personal");
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: /^Crear bóveda$/ }));
+    await user.click(screen.getByRole("button", { name: "Elegir carpeta" }));
+    expect(
+      await screen.findByDisplayValue("/mnt/Disco personal/pretorian.vault"),
+    ).toBeInTheDocument();
+    expect(open).toHaveBeenCalledWith({ directory: true, multiple: false });
+  });
+
+  it("solo muestra la clave de recuperación tras elegir un archivo .vault", async () => {
+    const user = userEvent.setup();
+    vi.mocked(open).mockResolvedValueOnce("/tmp/copia.vault");
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: /^Recuperar$/ }));
+    expect(screen.queryByLabelText("Clave de recuperación")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Elegir archivo" }));
+    expect(await screen.findByLabelText("Clave de recuperación")).toBeInTheDocument();
+    expect(validateVaultFile).toHaveBeenCalledWith("/tmp/copia.vault");
+    await user.type(screen.getByLabelText("Clave de recuperación"), "A".repeat(52));
+    await user.click(screen.getByRole("button", { name: "Recuperar bóveda" }));
+    expect(recoverVault).toHaveBeenCalledWith("/tmp/copia.vault", "A".repeat(52));
+  });
+
+  it("rechaza archivos de recuperación que no terminen en .vault", async () => {
+    const user = userEvent.setup();
+    vi.mocked(open).mockResolvedValueOnce("/tmp/notas.txt");
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: /^Recuperar$/ }));
+    await user.click(screen.getByRole("button", { name: "Elegir archivo" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("extensión .vault");
+    expect(screen.queryByLabelText("Clave de recuperación")).not.toBeInTheDocument();
+    expect(recoverVault).not.toHaveBeenCalled();
+    expect(validateVaultFile).not.toHaveBeenCalled();
+  });
+
+  it("no muestra la clave si el archivo .vault no tiene estructura reconocida", async () => {
+    const user = userEvent.setup();
+    vi.mocked(open).mockResolvedValueOnce("/tmp/not-a-vault.vault");
+    vi.mocked(validateVaultFile).mockRejectedValueOnce("archivo inválido");
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: /^Recuperar$/ }));
+    await user.click(screen.getByRole("button", { name: "Elegir archivo" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "no tiene una estructura de bóveda Pretorian reconocida",
+    );
+    expect(screen.queryByLabelText("Clave de recuperación")).not.toBeInTheDocument();
+    expect(recoverVault).not.toHaveBeenCalled();
   });
 
   it("valida la longitud mínima antes de solicitar crear una bóveda", async () => {
     const user = userEvent.setup();
     render(<App />);
-    await user.type(screen.getByLabelText("Archivo de bóveda"), "/tmp/prueba.vault");
+    await startCreateMode(user);
     await user.type(screen.getByLabelText("Contraseña maestra"), "corta");
     await user.click(screen.getByRole("button", { name: "Crear bóveda segura" }));
     expect(createVault).not.toHaveBeenCalled();
@@ -85,7 +201,7 @@ describe("App (Fase 4)", () => {
     const user = userEvent.setup();
     vi.mocked(createVault).mockRejectedValueOnce("ya existe un archivo en esa ubicación");
     render(<App />);
-    await user.type(screen.getByLabelText("Archivo de bóveda"), "/tmp/prueba.vault");
+    await startCreateMode(user);
     await user.type(screen.getByLabelText("Contraseña maestra"), "clave maestra de prueba");
     await user.click(screen.getByRole("button", { name: "Crear bóveda segura" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("ya existe un archivo");
@@ -94,9 +210,10 @@ describe("App (Fase 4)", () => {
 
   it("desbloquea un archivo existente", async () => {
     const user = userEvent.setup();
+    vi.mocked(open).mockResolvedValueOnce("/tmp/existente.vault");
     render(<App />);
-    await user.click(screen.getByRole("button", { name: "Abrir existente" }));
-    await user.type(screen.getByLabelText("Archivo de bóveda"), "/tmp/existente.vault");
+    await user.click(screen.getByRole("button", { name: "Elegir archivo" }));
+    expect(await screen.findByLabelText("Archivo de bóveda")).toHaveValue("/tmp/existente.vault");
     await user.type(screen.getByLabelText("Contraseña maestra"), "clave maestra de prueba");
     await user.click(screen.getByRole("button", { name: "Desbloquear bóveda" }));
     expect(await screen.findByRole("heading", { name: "Credenciales" })).toBeInTheDocument();
@@ -106,11 +223,11 @@ describe("App (Fase 4)", () => {
   it("crea la bóveda e inicia el dashboard vacío", async () => {
     const user = userEvent.setup();
     render(<App />);
-    await user.type(screen.getByLabelText("Archivo de bóveda"), "/tmp/prueba.vault");
+    await startCreateMode(user);
     await user.type(screen.getByLabelText("Contraseña maestra"), "clave maestra de prueba");
     await user.click(screen.getByRole("button", { name: "Crear bóveda segura" }));
     expect(await screen.findByRole("heading", { name: "Credenciales" })).toBeInTheDocument();
-    expect(createVault).toHaveBeenCalledWith("/tmp/prueba.vault", "clave maestra de prueba");
+    expect(createVault).toHaveBeenCalledWith("/tmp/pretorian.vault", "clave maestra de prueba");
     expect(listCredentials).toHaveBeenCalledOnce();
   });
 
@@ -118,7 +235,7 @@ describe("App (Fase 4)", () => {
     const user = userEvent.setup();
     vi.mocked(listCredentials).mockResolvedValueOnce([]).mockResolvedValueOnce([summary]);
     render(<App />);
-    await user.type(screen.getByLabelText("Archivo de bóveda"), "/tmp/prueba.vault");
+    await startCreateMode(user);
     await user.type(screen.getByLabelText("Contraseña maestra"), "clave maestra de prueba");
     await user.click(screen.getByRole("button", { name: "Crear bóveda segura" }));
     await user.click(await screen.findByRole("button", { name: /nueva credencial/i }));
@@ -144,7 +261,7 @@ describe("App (Fase 4)", () => {
     const user = userEvent.setup();
     vi.mocked(listCredentials).mockResolvedValue([summary]);
     render(<App />);
-    await user.type(screen.getByLabelText("Archivo de bóveda"), "/tmp/prueba.vault");
+    await startCreateMode(user);
     await user.type(screen.getByLabelText("Contraseña maestra"), "clave maestra de prueba");
     await user.click(screen.getByRole("button", { name: "Crear bóveda segura" }));
     await user.click(await screen.findByRole("button", { name: "Ver Correo" }));
@@ -160,7 +277,7 @@ describe("App (Fase 4)", () => {
     const user = userEvent.setup();
     vi.mocked(listCredentials).mockResolvedValue([summary]);
     render(<App />);
-    await user.type(screen.getByLabelText("Archivo de bóveda"), "/tmp/prueba.vault");
+    await startCreateMode(user);
     await user.type(screen.getByLabelText("Contraseña maestra"), "clave maestra de prueba");
     await user.click(screen.getByRole("button", { name: "Crear bóveda segura" }));
 
@@ -178,7 +295,7 @@ describe("App (Fase 4)", () => {
     const user = userEvent.setup();
     const storageSpy = vi.spyOn(Storage.prototype, "setItem");
     render(<App />);
-    await user.type(screen.getByLabelText("Archivo de bóveda"), "/tmp/prueba.vault");
+    await startCreateMode(user);
     await user.type(screen.getByLabelText("Contraseña maestra"), "clave maestra de prueba");
     await user.click(screen.getByRole("button", { name: "Crear bóveda segura" }));
     await user.click(await screen.findByRole("button", { name: "Generador" }));
@@ -195,7 +312,7 @@ describe("App (Fase 4)", () => {
   it("acepta cambios del campo de longitud del generador", async () => {
     const user = userEvent.setup();
     render(<App />);
-    await user.type(screen.getByLabelText("Archivo de bóveda"), "/tmp/prueba.vault");
+    await startCreateMode(user);
     await user.type(screen.getByLabelText("Contraseña maestra"), "clave maestra de prueba");
     await user.click(screen.getByRole("button", { name: "Crear bóveda segura" }));
     await user.click(await screen.findByRole("button", { name: "Generador" }));
@@ -206,7 +323,7 @@ describe("App (Fase 4)", () => {
   it("invoca el comando de backup con la ruta elegida", async () => {
     const user = userEvent.setup();
     render(<App />);
-    await user.type(screen.getByLabelText("Archivo de bóveda"), "/tmp/prueba.vault");
+    await startCreateMode(user);
     await user.type(screen.getByLabelText("Contraseña maestra"), "clave maestra de prueba");
     await user.click(screen.getByRole("button", { name: "Crear bóveda segura" }));
     await user.click(await screen.findByRole("button", { name: "Ajustes" }));
@@ -221,7 +338,7 @@ describe("App (Fase 4)", () => {
   it("genera la clave de recuperación sin invocar el comando de backup", async () => {
     const user = userEvent.setup();
     render(<App />);
-    await user.type(screen.getByLabelText("Archivo de bóveda"), "/tmp/prueba.vault");
+    await startCreateMode(user);
     await user.type(screen.getByLabelText("Contraseña maestra"), "clave maestra de prueba");
     await user.click(screen.getByRole("button", { name: "Crear bóveda segura" }));
     await user.click(await screen.findByRole("button", { name: "Ajustes" }));

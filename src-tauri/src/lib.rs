@@ -17,6 +17,7 @@ pub fn run() {
             commands::vault::vault_change_password,
             commands::vault::vault_recovery_create,
             commands::vault::vault_recover,
+            commands::vault::vault_validate_file,
             commands::vault::vault_backup,
             commands::vault::vault_restore,
             commands::vault::credential_create,

@@ -7,3 +7,4 @@ src-tauri/gen
 *.vault-wal
 *.vault-shm
 .env*
+.git.broken-backup

@@ -60,6 +60,10 @@ export function recoverVault(path: string, recoveryCode: string): Promise<void> 
   return invoke("vault_recover", { path, recoveryCode });
 }
 
+export function validateVaultFile(path: string): Promise<void> {
+  return invoke("vault_validate_file", { path });
+}
+
 export function backupVault(destination: string): Promise<void> {
   return invoke("vault_backup", { destination });
 }

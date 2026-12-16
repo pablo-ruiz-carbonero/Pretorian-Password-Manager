@@ -8,6 +8,7 @@ fn main() {
             "vault_change_password",
             "vault_recovery_create",
             "vault_recover",
+            "vault_validate_file",
             "vault_backup",
             "vault_restore",
             "credential_create",
