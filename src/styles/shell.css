@@ -216,7 +216,7 @@
   font-size: 9px;
 }
 
-.offline-text{
+.offline-text {
   user-select: none;
   pointer-events: none;
 }

@@ -105,7 +105,12 @@ export function WelcomeScreen({
                 }
                 aria-describedby="vault-path-help"
               />
-              <button type="button" className="button button-secondary" onClick={onChoosePath}>
+              <button
+                type="button"
+                className="button button-secondary"
+                aria-label={vaultMode === "create" ? "Elegir carpeta" : "Elegir archivo"}
+                onClick={onChoosePath}
+              >
                 <Folder size={16} />
               </button>
             </div>

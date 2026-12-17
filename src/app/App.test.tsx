@@ -205,7 +205,8 @@ describe("App (Fase 4)", () => {
     await user.type(screen.getByLabelText("Contraseña maestra"), "clave maestra de prueba");
     await user.click(screen.getByRole("button", { name: "Crear bóveda segura" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("ya existe un archivo");
-    expect(screen.getByRole("heading", { name: /tus claves/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pretorian" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Credenciales" })).not.toBeInTheDocument();
   });
 
   it("desbloquea un archivo existente", async () => {
