@@ -576,9 +576,6 @@ export function App() {
             </strong>
           </div>
           <div className="topbar-actions">
-            <span className="topbar-status">
-              <span className="status-dot" /> Protegida
-            </span>
             {section === "credentials" && (
               <button
                 className="button button-primary"

@@ -1,5 +1,6 @@
 import type { CredentialSummary } from "@/services/system";
 import { initials } from "@/app/utils";
+import { ArrowUpRight, KeyRound, Plus, Search, Star } from "lucide-react";
 
 interface CredentialsScreenProps {
   credentials: CredentialSummary[];
@@ -39,7 +40,6 @@ export function CredentialsScreen({
         <div>
           <p className="eyebrow">TU COLECCIÓN</p>
           <h1>Credenciales</h1>
-          <p>Accede a tus cuentas sin perder de vista tu privacidad.</p>
         </div>
         <div className="collection-total">
           <strong>{credentials.length.toString().padStart(2, "0")}</strong>
@@ -48,7 +48,7 @@ export function CredentialsScreen({
       </div>
       <div className="toolbar">
         <label className="search-field">
-          <span aria-hidden="true">⌕</span>
+          <Search size={18} aria-hidden="true" />
           <span className="sr-only">Buscar credenciales</span>
           <input
             value={query}
@@ -74,14 +74,15 @@ export function CredentialsScreen({
           aria-pressed={favoritesOnly}
           onClick={onFavoritesChange}
         >
-          <span aria-hidden="true">★</span> Favoritos
+          <Star size={16} fill={favoritesOnly ? "currentColor" : "none"} aria-hidden="true" />{" "}
+          Favoritos
         </button>
       </div>
 
       {visibleCredentials.length === 0 ? (
         <div className="empty-state">
           <span className="empty-icon" aria-hidden="true">
-            ◈
+            <KeyRound size={32} />
           </span>
           <h2>
             {credentials.length
@@ -100,7 +101,7 @@ export function CredentialsScreen({
               disabled={busy}
               type="button"
             >
-              Crear credencial
+              <Plus size={18} aria-hidden="true" /> Crear credencial
             </button>
           )}
         </div>
@@ -120,7 +121,7 @@ export function CredentialsScreen({
                   <span>{credential.service || "Sin servicio indicado"}</span>
                 </span>
                 <span className="credential-arrow" aria-hidden="true">
-                  ↗
+                  <ArrowUpRight size={18} />
                 </span>
               </button>
               <div className="credential-card-meta">

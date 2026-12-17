@@ -76,7 +76,7 @@ export function Sidebar({ section, credentialCount, busy, onSectionChange, onLoc
         </button>
 
         <p className="offline-label">
-          <span className="status-dot" /> Almacenamiento local · Sin conexión
+          <span className="status-dot" /> <span className="offline-text">Almacenamiento local · Sin conexión</span>
         </p>
       </div>
     </aside>

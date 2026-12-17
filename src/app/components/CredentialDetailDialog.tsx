@@ -2,6 +2,8 @@ import type { Credential } from "@/services/system";
 import { DetailField } from "./DetailField";
 import { Feedback } from "./Feedback";
 import { formatDate, initials } from "@/app/utils";
+import { useState } from "react";
+import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 
 interface CredentialDetailDialogProps {
   credential: Credential;
@@ -28,6 +30,7 @@ export function CredentialDetailDialog({
   onDelete,
   onEdit,
 }: CredentialDetailDialogProps) {
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   return (
     <div
       className="dialog-backdrop"
@@ -35,6 +38,15 @@ export function CredentialDetailDialog({
         if (event.target === event.currentTarget && !busy) onClose();
       }}
     >
+      {confirmingDelete && (
+        <ConfirmDeleteDialog
+          title={credential.title}
+          busy={busy}
+          error={error}
+          onCancel={() => setConfirmingDelete(false)}
+          onConfirm={() => onDelete(credential.id)}
+        />
+      )}
       <section
         className="dialog-card detail-dialog"
         role="dialog"
@@ -89,7 +101,7 @@ export function CredentialDetailDialog({
           <button
             type="button"
             className="button button-danger"
-            onClick={() => onDelete(credential.id)}
+            onClick={() => setConfirmingDelete(true)}
             disabled={busy}
           >
             Eliminar

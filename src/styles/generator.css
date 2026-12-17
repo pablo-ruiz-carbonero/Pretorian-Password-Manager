@@ -11,3 +11,18 @@
   gap: 25px;
   margin-top: 28px;
 }
+
+.generated-value-row{
+  display: flex;
+  margin-top: 12px;
+}
+
+.generated-value-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.generated-value-row .button {
+  flex-shrink: 0;
+  min-height: 42px;
+}

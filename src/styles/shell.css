@@ -95,7 +95,6 @@
   width: 3px;
   border-radius: 0 4px 4px 0;
   background: linear-gradient(180deg, var(--primary), var(--accent-strong));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 65%, transparent);
   opacity: 0;
   transform: translateX(-4px) scaleY(0.5);
   transition:
@@ -139,9 +138,6 @@
   );
   border-color: color-mix(in srgb, var(--accent) 48%, var(--border));
   color: var(--foreground);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--primary) 16%, transparent),
-    0 4px 14px -8px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 .nav-item.active::before {
@@ -173,7 +169,6 @@
   background: color-mix(in srgb, var(--danger) 12%, transparent);
   border-color: color-mix(in srgb, var(--danger) 38%, transparent);
   color: var(--danger);
-  box-shadow: 0 0 16px -10px color-mix(in srgb, var(--danger) 65%, transparent);
 }
 
 .lock-item:hover:not(:disabled) .nav-icon--lock {
@@ -219,6 +214,11 @@
   margin: 16px 4px 0;
   color: var(--subtle);
   font-size: 9px;
+}
+
+.offline-text{
+  user-select: none;
+  pointer-events: none;
 }
 
 .offline-label .status-dot {

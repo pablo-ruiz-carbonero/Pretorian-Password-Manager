@@ -1,6 +1,7 @@
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import type { PasswordOptions } from "@/services/system";
 import { ToggleOption } from "../components/ToggleOption";
+import { Eye, EyeOff } from "lucide-react";
 
 interface GeneratorScreenProps {
   options: PasswordOptions;
@@ -23,6 +24,7 @@ export function GeneratorScreen({
     onOptionsChange({ ...options, [key]: value });
   }
 
+  const [showPassword, setShowPassword] = useState(false);
   return (
     <section className="content-panel generator-panel">
       <p className="eyebrow">ALEATORIEDAD DEL SISTEMA</p>
@@ -30,7 +32,13 @@ export function GeneratorScreen({
       <p className="section-description">
         Crea una clave aleatoria de forma local con el generador criptográfico del sistema.
       </p>
-      <form className="generator-form" onSubmit={onGenerate}>
+      <form
+        className="generator-form"
+        onSubmit={(event) => {
+          setShowPassword(false);
+          onGenerate(event);
+        }}
+      >
         <label className="range-label">
           <span>
             Longitud <strong>{options.length} caracteres</strong>
@@ -75,25 +83,35 @@ export function GeneratorScreen({
         </button>
       </form>
       {generatedPassword && (
-        <div className="generated-result">
-          <label htmlFor="generated-password">Tu nueva contraseña</label>
-          <div className="generated-value-row">
-            <input
-              id="generated-password"
-              type="text"
-              readOnly
-              value={generatedPassword}
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => onCopy(generatedPassword, "Contraseña")}
-            >
-              Copiar
-            </button>
-          </div>
+        <div className="generated-value-row">
+          <input
+            id="generated-password"
+            type={showPassword ? "text" : "password"}
+            readOnly
+            value={generatedPassword}
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <button
+            type="button"
+            className="button button-secondary"
+            aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+            title={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+            onClick={() => setShowPassword((visible) => !visible)}
+          >
+            {showPassword ? (
+              <EyeOff size={16} aria-hidden="true" />
+            ) : (
+              <Eye size={16} aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => onCopy(generatedPassword, "Contraseña")}
+          >
+            Copiar
+          </button>
         </div>
       )}
     </section>
