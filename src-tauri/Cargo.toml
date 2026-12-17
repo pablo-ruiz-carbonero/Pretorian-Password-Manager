@@ -1,6 +1,6 @@
 [package]
 name = "pretorian"
-version = "0.0.1"
+version = "0.0.3"
 description = "Gestor de contraseñas de escritorio, local y offline"
 edition = "2021"
 rust-version = "1.92"
